@@ -1,0 +1,38 @@
+{
+  "name": "feather",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --config vite.config.ts",
+    "bundle:api": "node scripts/bundle-api.mjs",
+    "build": "node scripts/bundle-api.mjs && vite build --config vite.config.ts",
+    "start:ai": "npx tsx ai/backend/server.ts",
+    "test": "npm run test:ai",
+    "test:guardrail": "npx tsx ai/test/guardrail.test.ts",
+    "test:dates": "npx tsx ai/test/date_resolution.test.ts",
+    "test:engine": "npx tsx ai/test/periodEngine.test.ts",
+    "test:ai": "node scripts/run-tests.mjs",
+    "eval": "npx tsx ai/eval/runner.ts",
+    "test:localdate": "node scripts/with-tz.mjs Asia/Kolkata npx tsx ai/test/localDate.test.ts && node scripts/with-tz.mjs America/Los_Angeles npx tsx ai/test/localDate.test.ts && node scripts/with-tz.mjs Asia/Kolkata npx tsx ai/test/q7_greeting.test.ts && node scripts/with-tz.mjs UTC npx tsx ai/test/q7_greeting.test.ts"
+  },
+  "dependencies": {
+    "@tanstack/react-query": "^5.66.0",
+    "lottie-web": "^5.13.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.18.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^22.13.0",
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
+    "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.28.2",
+    "tailwindcss": "^4.0.6",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}
