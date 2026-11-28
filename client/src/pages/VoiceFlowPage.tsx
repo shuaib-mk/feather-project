@@ -902,7 +902,7 @@ const conversationHistory = thread.conversationHistory;
           convoScrollRef.current.scrollTop += e.deltaY;
         }
       }}
-      className="flex-1 flex flex-col min-h-0 overflow-hidden"
+      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
       <div className="mb-3 shrink-0">
         <PageHeader
@@ -949,7 +949,7 @@ const conversationHistory = thread.conversationHistory;
       )}
 
       {/* Modern Feather Chatbot Interface */}
-      <div ref={consoleCardRef} className="voice-workspace liquid-glass-shell mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col overflow-hidden rounded-[28px] p-2 sm:rounded-[32px] sm:p-3">
+      <div ref={consoleCardRef} className="voice-workspace liquid-glass-shell mx-auto flex min-h-0 min-w-0 w-full max-w-5xl flex-1 flex-col overflow-hidden rounded-[28px] p-2 sm:rounded-[32px] sm:p-3">
         {/* Chatbot Header */}
         <div className="voice-workspace-header flex shrink-0 items-center justify-between rounded-[20px] px-3.5 py-2.5 sm:px-4">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -1015,7 +1015,7 @@ const conversationHistory = thread.conversationHistory;
         </div>
 
         {/* Scrollable Conversation Stream */}
-        <div ref={convoScrollRef} className="voice-conversation flex-1 space-y-4 overflow-y-auto overscroll-contain rounded-[22px] px-2 py-4 sm:px-5 sm:py-5">
+        <div ref={convoScrollRef} className="voice-conversation min-h-0 min-w-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto overscroll-contain rounded-[22px] px-2 py-4 sm:px-5 sm:py-5">
           {/* Welcome screen when conversation is empty */}
           {!hasConversation && !transcript && !isProcessing && (
             <div className="h-full flex flex-col items-center justify-center text-center max-w-lg mx-auto py-6 sm:py-10 space-y-5 animate-in fade-in">

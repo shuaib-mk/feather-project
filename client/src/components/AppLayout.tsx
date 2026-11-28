@@ -74,7 +74,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         {/* Main Spacious Canvas (Accessible Main Landmark) */}
         <main
           id="main-content"
-          className={isVoicePage ? "mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-3 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] sm:px-6 md:pb-4 md:pl-28 md:pr-8" : "mx-auto min-h-[85dvh] w-full max-w-6xl space-y-6 px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom,20px))] sm:px-6 sm:py-3 md:pb-12 md:pl-28 md:pr-8"}
+          className={isVoicePage ? "mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-3 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] sm:px-6 lg:pb-4 lg:pl-28 lg:pr-8" : "mx-auto min-h-[85dvh] w-full max-w-6xl space-y-6 px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom,20px))] sm:px-6 sm:py-3 lg:pb-12 lg:pl-28 lg:pr-8"}
         >
           {/* Persistent Discreet Mode Quick-Hide Bar */}
           {isDiscreet && (
@@ -163,7 +163,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           )}
 
           {/* Page Content */}
-          <div className={isVoicePage ? "flex-1 flex flex-col min-h-0 overflow-hidden" : ""}>
+          <div className={isVoicePage ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" : ""}>
             {children}
           </div>
 

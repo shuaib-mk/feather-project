@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 interface NavItem {
@@ -108,6 +108,7 @@ const NAV_ITEMS: NavItem[] = [
 
 export function Sidebar() {
   const location = useLocation();
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const isActive = (path: string) => {
     if (path === "/") return location.pathname === "/";
@@ -116,70 +117,83 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Desktop glass rail: intentionally stable, compact and label-free. */}
+      {/* Desktop glass rail: compact at rest, expands without shifting the page. */}
       <aside
         data-slot="sidebar"
-        className="fixed z-40 left-5 select-none"
+        className={`fe-sidebar fixed left-5 z-40 hidden w-[216px] select-none lg:flex ${isExpanded ? "is-expanded" : ""}`}
+        onMouseEnter={() => setIsExpanded(true)}
+        onMouseLeave={() => setIsExpanded(false)}
+        onFocusCapture={() => setIsExpanded(true)}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsExpanded(false);
+        }}
         style={{
           top: "max(1.25rem, calc(env(safe-area-inset-top, 0px) + 1rem))",
         }}
       >
         <div
           data-slot="sidebar-card"
-          className="fe-nav-rail liquid-glass-lens flex w-16 max-h-[calc(100dvh-2.5rem)] flex-col items-center rounded-[24px] p-2 shadow-lg"
+          className="fe-nav-rail flex w-full max-h-[calc(100dvh-2.5rem)] flex-col rounded-[24px] p-2 shadow-lg"
         >
           <Link
             to="/"
-            className="flex size-11 items-center justify-center rounded-[16px] text-stone-900"
+            className="fe-sidebar-link flex h-11 items-center rounded-[16px] text-stone-900"
             aria-label="Feather Home"
-            title="Feather"
           >
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z" />
-              <line x1="16" y1="8" x2="2" y2="22" />
-              <line x1="17.5" y1="15" x2="9" y2="15" />
-            </svg>
+            <span className="fe-sidebar-icon">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z" />
+                <line x1="16" y1="8" x2="2" y2="22" />
+                <line x1="17.5" y1="15" x2="9" y2="15" />
+              </svg>
+            </span>
+            <span className="fe-sidebar-label">
+              <span className="block font-serif text-base font-semibold">Feather</span>
+              <span className="block text-[10px] font-medium text-stone-500">Cycle companion</span>
+            </span>
           </Link>
 
-          <div className="my-1 h-px w-8 bg-stone-900/10" />
-          <nav aria-label="Desktop Navigation" className="no-scrollbar flex min-h-0 flex-col items-center gap-1 overflow-y-auto py-1">
+          <div className="my-1 h-px w-full bg-stone-900/10" />
+          <nav aria-label="Desktop Navigation" className="no-scrollbar flex min-h-0 flex-col gap-1 overflow-y-auto py-1">
             {NAV_ITEMS.map((item) => {
               const active = isActive(item.path);
               return (
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`flex size-10 shrink-0 items-center justify-center rounded-[14px] ${
+                  className={`fe-sidebar-link flex h-10 shrink-0 items-center rounded-[14px] ${
                     active
                       ? "liquid-glass-nav-active text-white"
                       : "liquid-glass-nav-item text-stone-700"
                   }`}
                   aria-label={item.label}
-                  title={item.label}
                 >
-                  {item.icon(active)}
+                  <span className="fe-sidebar-icon">{item.icon(active)}</span>
+                  <span className="fe-sidebar-label truncate font-sans text-[13px] font-medium">{item.label}</span>
                 </Link>
               );
             })}
           </nav>
 
-          <div className="my-1 h-px w-8 bg-stone-900/10" />
+          <div className="my-1 h-px w-full bg-stone-900/10" />
           <div
             data-slot="sidebar-badge"
-            className="flex size-10 shrink-0 items-center justify-center rounded-[14px] text-emerald-700"
-            title="Data stored on your device — AI answers are generated in the cloud from what you send"
+            className="fe-sidebar-link flex h-10 shrink-0 items-center rounded-[14px] text-emerald-700"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
-              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-            </svg>
+            <span className="fe-sidebar-icon">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+            </span>
+            <span className="fe-sidebar-label font-sans text-[11px] font-semibold text-stone-700">Stored on this device</span>
           </div>
         </div>
       </aside>
 
       <nav
         aria-label="Mobile Navigation"
-        className="fixed left-3 right-3 z-40 mx-auto flex max-w-md items-center justify-around rounded-[22px] liquid-glass-dock px-2 py-1.5"
+        className="fixed left-3 right-3 z-40 mx-auto flex max-w-md items-center justify-around rounded-[22px] liquid-glass-dock px-2 py-1.5 lg:hidden"
         style={{
           bottom: "max(0.6rem, env(safe-area-inset-bottom, 0.6rem))",
         }}

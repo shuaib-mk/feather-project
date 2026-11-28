@@ -40,10 +40,8 @@ body,
   -webkit-tap-highlight-color: transparent !important;
 }
 
-/* Mobile and Desktop responsive navigation guarantees:
-   Desktop sidebar dock must strictly be hidden on screens narrower than 768px (md breakpoint) and flex on desktop.
-   Mobile floating dock must strictly be hidden on desktop screens (768px and wider) and flex on mobile. */
-@media screen and (max-width: 767px) {
+/* Keep tablet widths on the non-overlapping dock layout. */
+@media screen and (max-width: 1023px) {
   aside[data-slot="sidebar"] {
     display: none !important;
   }
@@ -52,7 +50,7 @@ body,
   }
 }
 
-@media screen and (min-width: 768px) {
+@media screen and (min-width: 1024px) {
   aside[data-slot="sidebar"] {
     display: flex !important;
   }
@@ -1071,6 +1069,95 @@ textarea::placeholder {
     background-image:
       radial-gradient(circle at 10% 0%, rgba(236, 180, 215, 0.30), transparent 38%),
       radial-gradient(circle at 90% 2%, rgba(153, 207, 236, 0.28), transparent 42%);
+  }
+}
+
+/* Desktop navigation expands as an overlay, so the page never jumps sideways. */
+.fe-sidebar {
+  contain: layout style;
+}
+
+.fe-nav-rail {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  clip-path: inset(0 152px 0 0 round 24px);
+}
+
+.fe-nav-rail::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  border-radius: inherit;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.58), rgba(255, 255, 255, 0.16));
+  backdrop-filter: blur(28px) saturate(170%);
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
+    inset 1px 0 2px rgba(244, 114, 182, 0.18),
+    inset -1px 0 2px rgba(56, 189, 248, 0.20),
+    inset 0 -1px 1px rgba(45, 31, 55, 0.08),
+    0 22px 52px -28px rgba(47, 31, 61, 0.52);
+  transform: scaleX(0.2963);
+  transform-origin: left center;
+  transition: transform 180ms ease-out;
+}
+
+.fe-sidebar.is-expanded .fe-nav-rail {
+  clip-path: none;
+}
+
+.fe-sidebar.is-expanded .fe-nav-rail::before {
+  transform: scaleX(1);
+}
+
+.fe-sidebar-link {
+  min-width: 200px;
+  padding-inline: 4px;
+  gap: 10px;
+}
+
+.fe-sidebar-icon {
+  display: flex;
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+}
+
+.fe-sidebar-label {
+  min-width: 0;
+  opacity: 0;
+  transform: translateX(-8px);
+  transition: opacity 140ms ease-out, transform 180ms ease-out;
+  white-space: nowrap;
+}
+
+.fe-sidebar.is-expanded .fe-sidebar-label {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* A restrained specular rim gives the workspace optical depth without motion. */
+.liquid-glass-shell::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 1px;
+  border-radius: inherit;
+  border-top: 1px solid rgba(255, 255, 255, 0.88);
+  border-left: 1px solid rgba(255, 255, 255, 0.48);
+  border-right: 1px solid rgba(255, 255, 255, 0.36);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fe-nav-rail::before,
+  .fe-sidebar-label {
+    transition: none;
   }
 }
 
