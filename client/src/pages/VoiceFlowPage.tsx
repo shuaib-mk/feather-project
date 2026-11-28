@@ -1584,6 +1584,7 @@ const conversationHistory = thread.conversationHistory;
           </SystemBubble>
         )}
           </div>
+        </div>
 
         {/* Floating Prompt Bar Console */}
         <div className="voice-composer-wrap relative w-full shrink-0 px-1 pt-2">
@@ -1691,7 +1692,6 @@ const conversationHistory = thread.conversationHistory;
             </details>
           </div>
         </div>
-      </div>
       </div>
     </div>
   );

@@ -1353,7 +1353,40 @@ body,
 }
 
 .voice-composer-wrap {
-  border-top: 1px solid rgba(255, 255, 255, 0.38);
+  border-top: 0;
+}
+
+.voice-workspace.liquid-glass-shell {
+  background: transparent !important;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 0;
+}
+
+.voice-workspace.liquid-glass-shell::before,
+.voice-workspace.liquid-glass-shell::after {
+  content: none;
+}
+
+.voice-workspace .voice-conversation {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.voice-workspace-header {
+  backdrop-filter: blur(24px) saturate(155%);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+}
+
+.voice-workspace-header .liquid-glass-pill {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .voice-composer {
