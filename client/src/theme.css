@@ -1161,6 +1161,29 @@ textarea::placeholder {
   }
 }
 
+/* In the compact rail, paint the button on the icon—not on the clipped row. */
+.fe-sidebar:not(.is-expanded) nav .fe-sidebar-link {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.fe-sidebar:not(.is-expanded) nav .fe-sidebar-icon {
+  border: 1px solid rgba(255, 255, 255, 0.60);
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.10));
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.78);
+}
+
+.fe-sidebar:not(.is-expanded) nav .liquid-glass-nav-active .fe-sidebar-icon {
+  border-color: rgba(255, 255, 255, 0.46);
+  background: linear-gradient(145deg, rgba(55, 43, 65, 0.92), rgba(34, 28, 42, 0.82));
+  box-shadow:
+    inset 0 1px rgba(255, 255, 255, 0.28),
+    0 8px 18px -12px rgba(39, 34, 46, 0.72);
+  color: #ffffff;
+}
+
 /* ========================================================
    FEATHER LIQUID GLASS — RESTORED DEPTH
    Static optical layers only: transparency, refraction and edge highlights.
