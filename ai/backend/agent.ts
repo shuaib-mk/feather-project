@@ -1143,7 +1143,7 @@ export async function runLavenderAgent(
     : "";
   // OpenAI-compatible Chat Completions API with Tool Calling
   const memoryNote = context.runningMemory ? `\nRunning memory note of past conversation: ${context.runningMemory}` : "";
-  const recentHistory = conversationHistory.slice(-10);
+  const recentHistory = conversationHistory.slice(-5);
   const messages: any[] = [
     { role: "system", content: `${SYSTEM_PROMPT}\nToday's date is ${today}. Locale: ${context.locale || "en"}. Reply in the user's language.${memoryNote}${context.retrievedSummary ? `\nTargeted on-device history summary for this question: ${context.retrievedSummary}` : ""}${targetEntry ? `\nPending or recent entry to correct if asked: ${JSON.stringify(targetEntry)}. Call update_entry with a patch (date, flow, symptoms_add, symptoms_remove, mood, energy, sleep, notes).` : ""}${context.matchedEvents && context.matchedEvents.length ? `\nClient-matched personal events (consented): ${JSON.stringify(context.matchedEvents)}. Use find_calendar_events for these.` : ""}${calendarVisibilityNote}${context.defaultDate ? `\nThe user opened voice from the calendar on ${context.defaultDate}. If they do not state a date, log for ${context.defaultDate}; a date they state wins.` : ""}` },
     ...recentHistory,
@@ -2380,7 +2380,7 @@ export function describeSlipChanges(changes: string[]): string {
 
 /** Group 15.1: only user/assistant turns with string content, newest 12, each
  * clipped to 2,000 characters. Anything else from the client is dropped. */
-export const MAX_HISTORY_TURNS = 12;
+export const MAX_HISTORY_TURNS = 5;
 export function sanitizeConversationHistory(history: any): Array<{ role: "user" | "assistant"; content: string }> {
   if (!Array.isArray(history)) return [];
   return history

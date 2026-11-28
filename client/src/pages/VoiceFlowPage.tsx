@@ -427,6 +427,13 @@ const conversationHistory = thread.conversationHistory;
     // In-flight guard: rapid double-submits share one lifecycle, never two.
     if (pipelineActiveRef.current) return;
     pipelineActiveRef.current = true;
+    // React state updates below are asynchronous; include the visible exchange
+    // directly so the next request can resolve the question just asked.
+    const requestHistory = [...conversationHistory,
+      ...(shouldArchiveTurn(transcript, agentMessage, archivedPairRef.current)
+        ? [{ role: "user" as const, content: transcript }, { role: "assistant" as const, content: agentMessage }]
+        : []),
+    ].slice(-5);
     // Archive the previous exchange first: history holds past turns only, the
     // live turn renders from state, so no message ever renders twice. Refusal
     // cards stay out of history, exactly as before.
@@ -559,7 +566,7 @@ const conversationHistory = thread.conversationHistory;
       const res: ClientAgentResult = await sendAgentMessage(
         promptText,
         fullContext,
-        conversationHistory,
+        requestHistory,
         (attempt, total) => setRetryNotice("The live AI was slow, retrying… Reaching the AI (attempt " + attempt + " of " + total + ")"),
       );
 
@@ -684,6 +691,7 @@ const conversationHistory = thread.conversationHistory;
     }
     runAgentPipeline(manualText.trim(), undefined, "text");
     setManualText("");
+    textInputRef.current?.focus({ preventScroll: true });
   };
 
 
@@ -1628,7 +1636,7 @@ const conversationHistory = thread.conversationHistory;
                   ? "Feather is thinking..."
                   : "Message Feather... (e.g. 'Period started today', 'Check Dec 24')"
               }
-              disabled={isProcessing}
+              readOnly={isProcessing}
               className="flex-1 min-w-0 bg-transparent border-0 outline-none text-xs sm:text-sm font-sans text-stone-900 placeholder:text-stone-400 py-1"
             />
 

@@ -3980,7 +3980,7 @@ async function runLavenderAgent(userPrompt, context = {}, conversationHistory = 
   const calendarVisibilityNote = context.calendarVisible === false ? "\nYou cannot see the user's calendar; never say they have no events. Say you can't see it here." : "";
   const memoryNote = context.runningMemory ? `
 Running memory note of past conversation: ${context.runningMemory}` : "";
-  const recentHistory = conversationHistory.slice(-10);
+  const recentHistory = conversationHistory.slice(-5);
   const messages = [
     { role: "system", content: `${SYSTEM_PROMPT}
 Today's date is ${today}. Locale: ${context.locale || "en"}. Reply in the user's language.${memoryNote}${context.retrievedSummary ? `
@@ -5083,7 +5083,7 @@ function withUnsupportedTimeDisclosure(result, text) {
 function describeSlipChanges(changes) {
   return changes.map((c) => c.replace(/^Added symptom: /, "added ").replace(/^Removed symptom: /, "removed ").replace(/^(?:Flow updated to|Flow set to) /, "flow is now ").replace(/^Date updated to /, "date is now ").replace(/^Mood updated to /, "mood is now ").replace(/^Energy level set to /, "energy is now ")).join(", ");
 }
-var MAX_HISTORY_TURNS = 12;
+var MAX_HISTORY_TURNS = 5;
 function sanitizeConversationHistory(history) {
   if (!Array.isArray(history)) return [];
   return history.filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim() !== "").slice(-MAX_HISTORY_TURNS).map((m) => ({ role: m.role, content: m.content.slice(0, 2e3) }));

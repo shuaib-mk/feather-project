@@ -1075,13 +1075,18 @@ textarea::placeholder {
 /* Desktop navigation expands as an overlay, so the page never jumps sideways. */
 .fe-sidebar {
   contain: layout style;
+  width: 64px;
+}
+
+.fe-sidebar.is-expanded {
+  width: 216px;
 }
 
 .fe-nav-rail {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  clip-path: inset(0 152px 0 0 round 24px);
+  clip-path: none;
 }
 
 .fe-nav-rail::before {
@@ -1100,7 +1105,7 @@ textarea::placeholder {
     inset -1px 0 2px rgba(56, 189, 248, 0.20),
     inset 0 -1px 1px rgba(45, 31, 55, 0.08),
     0 22px 52px -28px rgba(47, 31, 61, 0.52);
-  transform: scaleX(0.2963);
+  transform: none;
   transform-origin: left center;
   transition: transform 180ms ease-out;
 }
@@ -1114,9 +1119,17 @@ textarea::placeholder {
 }
 
 .fe-sidebar-link {
-  min-width: 200px;
+  min-width: 0;
   padding-inline: 4px;
   gap: 10px;
+}
+
+.fe-sidebar:not(.is-expanded) .fe-sidebar-label {
+  display: none;
+}
+
+.fe-sidebar:not(.is-expanded) .fe-sidebar-link {
+  padding-inline: 4px;
 }
 
 .fe-sidebar-icon {
