@@ -117,7 +117,7 @@ export function buildSelectiveContext(options: {
     previousAssistantMessage = null,
   } = options;
 
-  const continuingEventCorrection = Boolean(openQuestion && /which\s+event|event\s+should\s+i\s+change/i.test(openQuestion));
+  const continuingEventCorrection = Boolean(openQuestion && /which\s+event|event\s+should\s+i\s+change|what\s+date\s+should\s+i\s+use\s+for/i.test(openQuestion));
   const hasCalendarContext = Boolean(
     (openQuestion && /calendar|event|plan|schedule/i.test(openQuestion)) ||
     (previousAssistantMessage && /calendar|event|plan|scheduled|on\s+[A-Z][a-z]{2}\s+\d/i.test(previousAssistantMessage))

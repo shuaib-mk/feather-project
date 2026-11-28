@@ -315,8 +315,8 @@ export async function sendAgentMessage(
   }
   const hasByok = Boolean(context?.customApiKey || (typeof window !== "undefined" && loadUserAiSettings()?.apiKey));
   if (!hasByok) return noKeyOnDeviceResult(message, context, conversationHistory);
-  const effectiveAttemptTimeout = hasByok && attemptTimeoutMs === AGENT_TIMEOUT_MS ? 20000 : attemptTimeoutMs;
-  const effectiveWatchdog = hasByok && watchdogMs === WATCHDOG_MS ? 45000 : watchdogMs;
+  const effectiveAttemptTimeout = attemptTimeoutMs;
+  const effectiveWatchdog = watchdogMs;
   let timer: any = null;
   const watchdog = new Promise<ClientAgentResult>((resolve) => {
     timer = setTimeout(() => {

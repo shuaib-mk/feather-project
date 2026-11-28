@@ -591,7 +591,10 @@ const conversationHistory = thread.conversationHistory;
         console.warn("Failed to persist conversation turn", err);
       }
       setEventRemovals((res as any).eventDeletion ? [(res as any).eventDeletion] : ((res as any).eventDeletionCandidates && (res as any).eventDeletionCandidates.length > 0 ? (res as any).eventDeletionCandidates : null));
-      if (res.needsClarification && res.clarificationQuestion) { setThread({ openQuestion: res.clarificationQuestion, priorPrompt: promptText }); } else { setThread({ openQuestion: null, priorPrompt: null }); }
+      // Transport failures leave the pending question intact for a retry.
+      if (!res.canRetryLive) {
+        if (res.needsClarification && res.clarificationQuestion) { setThread({ openQuestion: res.clarificationQuestion, priorPrompt: promptText }); } else { setThread({ openQuestion: null, priorPrompt: null }); }
+      }
       markVoiceTiming("agentDone");
       setActivityTrail(res.activityTrail || []);
       if (res.toolCalls && res.toolCalls.length > 0) {

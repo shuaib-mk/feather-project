@@ -178,6 +178,7 @@ export function Sidebar() {
           <div className="my-1 h-px w-full bg-stone-900/10" />
           <div
             data-slot="sidebar-badge"
+            aria-label="Data stored on your device. AI answers are generated in the cloud from what you send"
             className="fe-sidebar-link flex h-10 shrink-0 items-center rounded-[14px] text-emerald-700"
           >
             <span className="fe-sidebar-icon">
