@@ -662,14 +662,14 @@ textarea:focus:not(:focus-visible),
 /* Subtle, accessible glass focus ring strictly for physical KEYBOARD navigation (Tab / Arrow keys)
    Always visible across all devices for keyboard accessibility, using theme lavender accent with clean offset.
    Strictly never black and never the browser default outline. */
-:focus-visible,
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
+:focus-visible:not(.voice-composer):not(.voice-composer *),
+button:focus-visible:not(.voice-composer *),
+a:focus-visible:not(.voice-composer *),
+input:focus-visible:not(.voice-composer *),
 select:focus-visible,
-textarea:focus-visible,
-[role="button"]:focus-visible,
-[tabindex]:focus-visible {
+textarea:focus-visible:not(.voice-composer *),
+[role="button"]:focus-visible:not(.voice-composer *),
+[tabindex]:focus-visible:not(.voice-composer *) {
   outline: 2px solid rgba(124, 58, 237, 0.70) !important;
   outline-offset: 2px !important;
   box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.16) !important;
@@ -870,7 +870,7 @@ textarea:focus-visible,
 @keyframes fe-appear { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 main .liquid-glass-card { animation: fe-appear 260ms var(--fe-ease) both; }
 
-:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+:where(a, button, input:not(.voice-composer *), select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--fe-accent);
   outline-offset: 2px;
 }
@@ -1081,8 +1081,7 @@ textarea::placeholder {
 }
 
 .fe-sidebar.is-expanded,
-.fe-sidebar:hover,
-.fe-sidebar:focus-within {
+.fe-sidebar:hover {
   width: 216px;
 }
 
@@ -1113,8 +1112,7 @@ textarea::placeholder {
 }
 
 .fe-sidebar.is-expanded .fe-nav-rail,
-.fe-sidebar:hover .fe-nav-rail,
-.fe-sidebar:focus-within .fe-nav-rail {
+.fe-sidebar:hover .fe-nav-rail {
   box-shadow: 0 26px 64px -22px rgba(47, 31, 61, 0.38);
 }
 
@@ -1146,8 +1144,7 @@ textarea::placeholder {
 }
 
 .fe-sidebar.is-expanded .fe-sidebar-label,
-.fe-sidebar:hover .fe-sidebar-label,
-.fe-sidebar:focus-within .fe-sidebar-label {
+.fe-sidebar:hover .fe-sidebar-label {
   opacity: 1;
   transform: translateX(0);
   pointer-events: auto;

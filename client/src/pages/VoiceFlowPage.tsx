@@ -1651,6 +1651,7 @@ const conversationHistory = thread.conversationHistory;
                   : "Message Feather... (e.g. 'Period started today', 'Check Dec 24')"
               }
               readOnly={isProcessing}
+              style={{ outline: "none", boxShadow: "none" }}
               className="flex-1 min-w-0 bg-transparent border-0 outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 text-xs sm:text-sm font-sans text-stone-900 placeholder:text-stone-400 py-1"
             />
 

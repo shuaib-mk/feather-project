@@ -115,6 +115,15 @@ export function Sidebar() {
     return location.pathname.startsWith(path);
   };
 
+  const handleMouseLeave = () => {
+    setIsExpanded(false);
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      if (document.activeElement.closest(".fe-sidebar")) {
+        document.activeElement.blur();
+      }
+    }
+  };
+
   return (
     <>
       {/* Desktop glass rail: compact at rest, expands smoothly without shifting the page. */}
@@ -122,7 +131,7 @@ export function Sidebar() {
         data-slot="sidebar"
         className={`fe-sidebar fixed left-5 z-40 hidden select-none lg:flex ${isExpanded ? "is-expanded" : ""}`}
         onMouseEnter={() => setIsExpanded(true)}
-        onMouseLeave={() => setIsExpanded(false)}
+        onMouseLeave={handleMouseLeave}
         onFocusCapture={() => setIsExpanded(true)}
         onBlurCapture={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsExpanded(false);
@@ -137,6 +146,7 @@ export function Sidebar() {
         >
           <Link
             to="/"
+            onClick={handleMouseLeave}
             className="fe-sidebar-link flex h-11 items-center rounded-[16px] text-stone-900"
             aria-label="Feather Home"
           >
@@ -161,6 +171,7 @@ export function Sidebar() {
                 <Link
                   key={item.path}
                   to={item.path}
+                  onClick={handleMouseLeave}
                   className={`fe-sidebar-link flex h-10 shrink-0 items-center rounded-[14px] ${
                     active
                       ? "liquid-glass-nav-active text-white"
