@@ -134,7 +134,8 @@ for (const phrase of [
   "Add a dinner for March 5 at 8:15 pm",
 ]) {
   const result = parseLocally(phrase, TODAY, { currentDate: TODAY } as any);
-  check(`time is never silently dropped: ${phrase}`, !!result.plannedEvents?.length && /not saved|not times/i.test(result.message), result);
+  const expectedTime = /7pm/.test(phrase) ? '19:00' : /09:30/.test(phrase) ? '09:30' : '20:15';
+  check(`time is saved exactly: ${phrase}`, result.plannedEvents?.length === 1 && result.plannedEvents[0].time === expectedTime, result);
 }
 
 saveCycleData({ periods: [{ id: 1, startDate: "2026-11-20", endDate: null }], logs: [{ id: 2, logDate: "2026-11-20", flow: "heavy", symptoms: ["cramps"], mood: null, energy: null, sleepHours: null, notes: null, kind: "period_started" }] } as any);

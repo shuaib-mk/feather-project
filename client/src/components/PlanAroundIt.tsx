@@ -58,6 +58,7 @@ export function PlanAroundIt({ events: eventsProp, maskWhenDiscreet = false }: {
       id: e.id,
       title: e.title,
       date: e.date,
+      time: e.time,
       endDate: e.endDate,
       source: e.source || "manual",
     });
@@ -110,7 +111,7 @@ export function PlanAroundIt({ events: eventsProp, maskWhenDiscreet = false }: {
           >
             <div>
               <span className="font-semibold">{e.title}</span>{" "}
-              <span className="text-stone-500">{prettyDate(e.date)}</span>
+              <span className="text-stone-500">{prettyDate(e.date)}{!planMasked && e.time ? ` at ${e.time}` : ""}</span>
               {planMasked ? <span className="block text-violet-700 font-medium">Details hidden in Discreet Mode</span> : <><span className="block text-stone-600">
                 {LABELS[r.status] || r.status}
                 {r.window ? ` · wider window for this event: ${prettyDate(r.window.start)} – ${prettyDate(r.window.end)}` : cleanNote ? ` · ${cleanNote}` : ""}

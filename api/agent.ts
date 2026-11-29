@@ -28,6 +28,37 @@ function getConfig() {
   };
 }
 
+// ai/backend/eventTime.ts
+function parseEventTime(text) {
+  const matches = [...text.matchAll(/\b(\d{1,2})(?::([0-5]\d))?\s*(a\.?m\.?|p\.?m\.?)\b|\b([01]?\d|2[0-3]):([0-5]\d)\b/gi)];
+  const m = matches.at(-1);
+  if (!m) return null;
+  if (m[4]) return `${m[4].padStart(2, "0")}:${m[5]}`;
+  const hour = Number(m[1]);
+  if (hour < 1 || hour > 12) return null;
+  return `${String(hour % 12 + (/^p/i.test(m[3]) ? 12 : 0)).padStart(2, "0")}:${m[2] || "00"}`;
+}
+function displayEventTime(time) {
+  if (!time || !/^\d{2}:\d{2}$/.test(time)) return "";
+  const [h, m] = time.split(":").map(Number);
+  return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""}${h < 12 ? "am" : "pm"}`;
+}
+
+// ai/backend/wellbeing.ts
+function wellbeingAnswer(text) {
+  if (/\b(?:diagnos\w*|pregnan\w*|fertil\w*|ovulat\w*|contracept\w*|medicin\w*|medicat\w*|dosage|pills?|normal|abnormal|safe|pcos|infection)\b/i.test(text)) return null;
+  if (/\b(?:log|record|save|note)\b/i.test(text)) return null;
+  const asksComfort = /\b(?:what\s+(?:should|can|could|do)\s+i\s+do|how\s+(?:can|could|do)\s+i\s+(?:cope|manage|ease)|help\s+me\s+(?:cope|manage))\b/i.test(text);
+  if (asksComfort && /\b(?:cramps?|period\s+pain)\b/i.test(text)) {
+    return "A warm bath or a wrapped heat pad may help with period cramps; try gentle movement if comfortable. See a doctor if the pain is severe, worsening, or disrupting your day. I haven\u2019t logged anything.";
+  }
+  const activity = /\b(?:can|could|may)\s+i\s+(?:(?:go|do|keep|continue|try|practice)\s+)?(.+?)\s+(?:while|during|on)\s+(?:i(?:’|')?m\s+on\s+)?(?:my|a|the)\s+period\b/i.exec(text);
+  if (activity && /\b(?:swim\w*|walk\w*|cycl\w*|yoga|exercise|workout|sport\w*|danc\w*|run\w*)\b/i.test(activity[1])) {
+    return "You can generally stay active during your period, including swimming. Choose a comfortable intensity and pause if you feel unwell. Severe or worsening pain needs medical attention. Nothing has been logged.";
+  }
+  return null;
+}
+
 // ai/backend/guardrail.ts
 var MEDICAL_REFUSAL_MESSAGE = "I can only help with logging and planning. For health questions, please talk to a doctor.";
 var SEVERE_SYMPTOM_ESCALATION_MESSAGE = "Important safety notice: Symptoms like fainting, chest pain, soaking through pads hourly, severe pain, high fever, or thoughts of self-harm need prompt medical care \u2014 if this is happening right now, please seek urgent or emergency medical help.";
@@ -888,12 +919,13 @@ var OWN_DATA_PATTERNS = [
 ];
 function isHistoryWindowQuestion(text) {
   const t = normalizeSpeech(text).trim();
+  if (/\b(?:how\s+(?:was|were|did)|what\s+(?:was|were))\b/i.test(t) && /\b(?:feel|feeling|felt|mood|energy|symptoms?)\b/i.test(t) && /\b(?:yesterday|today|week|month|days?)\b/i.test(t)) return true;
   return /\b(?:what|which|show|list|tell)\b[^?.!]*\b(?:log|logged|record|recorded|entry|entries|history)\b/i.test(t) && /\b(?:week|month|days?|today|yesterday|january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(t);
 }
 function isOwnDataQuestion(text) {
   const t = normalizeSpeech(text).trim();
   if (!t) return false;
-  return OWN_DATA_PATTERNS.some((p) => p.test(t));
+  return isHistoryWindowQuestion(t) || OWN_DATA_PATTERNS.some((p) => p.test(t));
 }
 function isQuestionOrInquiry(text) {
   const t = normalizeSpeech(text).trim();
@@ -949,8 +981,8 @@ function classifyReasoningIntent(text, context = {}) {
   if (hasCorrection && context.hasPendingTarget) return "correction";
   if (hasMultipleSpeechActs) return "multi_intent";
   if (hasCorrection) return "correction";
-  if (asksCalendar) return "date_question";
   if (asksHistoryWindow) return "history_question";
+  if (asksCalendar) return "date_question";
   if (asksHistory || asksPersonalDomainQuestion) return "pattern_question";
   if (asksAnything && hasTemporalReference && !hasMedicalQuestion) return "date_question";
   if (!asksAnything && (hasLogAction || hasEventAction || hasTemporalReference)) return "logging";
@@ -2402,6 +2434,9 @@ function buildOwnDataAnswer(text, ctx) {
       const parts = [];
       if (starts.includes(date)) parts.push("period start");
       if (log?.symptoms?.length) parts.push(log.symptoms.map(symLabel).join(", "));
+      if (log?.mood) parts.push(`mood: ${log.mood}`);
+      if (log?.energy != null) parts.push(`energy: ${log.energy}`);
+      if (log?.notes) parts.push(log.notes);
       return `${label(date)}${parts.length ? `: ${parts.join("; ")}` : ""}`;
     });
     return { kind: "own_data_answer", message: `Logged ${window2.label}: ${details.join("; ")}.`, usedLiveModel: false };
@@ -2496,7 +2531,7 @@ function isLeakedDemoEventInRealMode(e) {
 }
 function eventDedupeKey(e) {
   const title = (e.title || "").toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  return [title, e.date, e.endDate || e.date, e.uid || ""].join("|");
+  return [title, e.date, e.endDate || e.date, e.uid || "", e.time || ""].join("|");
 }
 function dedupeEvents(events) {
   const seen = /* @__PURE__ */ new Set();
@@ -2597,7 +2632,7 @@ function label2(key) {
   return SHORT_MONTHS2[parseInt(key.slice(5, 7), 10) - 1] + " " + parseInt(key.slice(8, 10), 10);
 }
 function fmt(ev) {
-  const base = ev.title + " on " + label2(ev.date);
+  const base = ev.title + " on " + label2(ev.date) + (ev.time ? " at " + displayEventTime(ev.time) : "");
   return ev.endDate && ev.endDate !== ev.date ? base + " to " + label2(ev.endDate) : base;
 }
 function upcomingFirst(list, today) {
@@ -2879,6 +2914,7 @@ function buildOwnEventsAnswer(text, ctx) {
       id: e.id || e.title + "@" + e.date,
       title: String(e.title),
       date: e.date,
+      time: e.time,
       endDate: e.endDate,
       source: e.source || "manual"
     }));
@@ -3772,6 +3808,8 @@ async function runLavenderAgent(userPrompt, context = {}, conversationHistory = 
   const startTime = Date.now();
   const activityTrail = [];
   const toolCallsRecorded = [];
+  const wellbeing = wellbeingAnswer(userPrompt);
+  if (wellbeing) return { message: wellbeing, entry: null, needsClarification: false, activityTrail: [], toolCalls: [], mode: "offline", modeReason: "General wellbeing information; no personal data fetched" };
   conversationHistory = sanitizeConversationHistory(conversationHistory);
   if (!context.conversationHistory && conversationHistory?.length) {
     context = { ...context, conversationHistory };
@@ -4501,7 +4539,7 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
       finalMessage = "The live AI answered without preparing a slip, so I prepared this one on your device from what you said. Please review and confirm below \u2014 nothing is saved until you do.";
       activityTrail.push({ step: "Slip Recovery", detail: "Model returned prose only; on-device slip prepared from the same message", status: "done" });
     }
-    return ensureFactCoverageDisclosure({
+    return withUnsupportedTimeDisclosure(ensureFactCoverageDisclosure({
       message: finalMessage,
       entry: collectBackfillEntries && structuredEntries.length > 0 ? structuredEntries[0] : structuredEntry,
       replacesExisting: replacedViaCorrection || void 0,
@@ -4515,7 +4553,7 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
       mode: "live",
       modeReason: null,
       usedPersonalAnchor: usedPersonalAnchorLive
-    }, userPrompt, today);
+    }, userPrompt, today), userPrompt);
   } catch (err) {
     console.error("[Lavender Agent] Error in runLavenderAgent:", err);
     return { ...fallbackResult, mode: "offline", modeReason: `Offline parser \u2014 Meta model not used (${err?.message || "Meta API request failed"})` };
@@ -5076,6 +5114,10 @@ function splitReminderRequest(text) {
   return { supportedPart: supported.join(". "), reminderPart: reminders.join(". ") || text.trim() };
 }
 function withUnsupportedTimeDisclosure(result, text) {
+  const clock = parseEventTime(text);
+  if (clock && result.plannedEvents?.length === 1) {
+    return { ...result, plannedEvents: result.plannedEvents.map((e) => ({ ...e, time: clock })), message: result.message.includes(displayEventTime(clock)) ? result.message : result.message + ` Time: ${displayEventTime(clock)}.` };
+  }
   const time = text.match(CLOCK_TIME_RE)?.[0]?.trim();
   if (!time || !(result.plannedEvents && result.plannedEvents.length) && !result.entry && !(result.entries && result.entries.length)) return result;
   const disclosure = result.plannedEvents?.length ? ` Feather stores calendar dates but not times yet, so ${time} was not saved.` : " Feather keeps your wording in the note, but does not have a structured time field yet.";
@@ -5210,7 +5252,7 @@ function resolveClarifyingAnswer(text, openQuestion, priorPrompt, today, context
       };
     }
   }
-  if (/which\s+event\s+should\s+i\s+change|what\s+date\s+should\s+i\s+use\s+for/i.test(openQuestion)) {
+  if (/which\s+event\s+should\s+i\s+change|what\s+(?:date|time)\s+should\s+i\s+use\s+for/i.test(openQuestion)) {
     const resumed = parseLocally(`${prior} ${text}`.trim(), today, {
       ...context,
       openQuestion: null,
@@ -5395,6 +5437,8 @@ function parseLocallyCore(text, today, context) {
   const toolCalls = [];
   const offline = { mode: "offline", modeReason: "Offline parser \u2014 Meta model not used (offline rule engine)" };
   const severeLocal = severeTier(text);
+  const wellbeing = wellbeingAnswer(text);
+  if (wellbeing) return { message: wellbeing, entry: null, needsClarification: false, activityTrail, toolCalls, ...offline };
   const severeWinsLocal = severeLocal.isSevere && hasClearLogStatement(text);
   let medicalTail = null;
   if (!severeWinsLocal && checkMedicalAdviceGuardrail(text).isRefusal) {
@@ -5419,9 +5463,6 @@ function parseLocallyCore(text, today, context) {
     }
     const supported = parseLocally(reminder.supportedPart, today, context);
     return { ...supported, message: `${supported.message} ${unsupported}`.trim(), needsClarification: supported.needsClarification };
-  }
-  if (CLOCK_TIME_RE.test(text) && (context.pendingEvents?.length || context.events?.length) && /\b(?:move|shift|change|update|reschedule|make\s+it|actually|instead)\b/i.test(text) && !resolveUpcomingCalendarDate(text, today, context.landmarkPacks).date) {
-    return { message: "Feather stores calendar dates but not times yet, so I left the event unchanged.", entry: null, plannedEvents: [], needsClarification: false, activityTrail, toolCalls, ...offline };
   }
   if (/\bremind(?:er)?\b/i.test(text) && /\bperiod\b/i.test(text) && (/\bbefore\b/i.test(text) || /\bnext\b/i.test(text))) {
     return { message: "I can" + String.fromCharCode(39) + "t set reminders yet; you can export the calendar (.ics) from Settings.", entry: null, needsClarification: false, activityTrail, toolCalls, ...offline };
@@ -5756,7 +5797,17 @@ function parseLocallyCore(text, today, context) {
       return { message: q, entry: null, plannedEvents: [], needsClarification: true, clarificationQuestion: q, activityTrail, toolCalls, ...offline };
     }
     const targetEv = candidates[0];
-    let newDate = resolveUpcomingCalendarDate(text, today, context.landmarkPacks).date;
+    const replacementText = text.split(/\b(?:to|instead of)\b/i)[1] || text;
+    const newTime = parseEventTime(replacementText);
+    if (newTime) {
+      const updatedEvent2 = { ...targetEv, time: newTime };
+      return withIntent({ message: `${updatedEvent2.title} on ${shortDateLabel(updatedEvent2.date)} at ${displayEventTime(newTime)}. Review the update below.`, plannedEvents: [updatedEvent2], replacesExisting: true, entry: null, needsClarification: false, activityTrail, toolCalls, ...offline }, text);
+    }
+    if (/\b(?:morning|afternoon|evening|night)\b/i.test(replacementText)) {
+      const q = `What time should I use for "${targetEv.title}"?`;
+      return { message: q, clarificationQuestion: q, needsClarification: true, entry: null, plannedEvents: [], activityTrail, toolCalls, ...offline };
+    }
+    let newDate = resolveUpcomingCalendarDate(replacementText, today, context.landmarkPacks).date;
     if (!newDate && /\b(?:one|a|1)\s+day\s+(?:earlier|before)\b/i.test(text)) newDate = addDaysToKey(targetEv.date, -1);
     if (!newDate && /\b(?:one|a|1)\s+day\s+(?:later|after)\b/i.test(text)) newDate = addDaysToKey(targetEv.date, 1);
     if (!newDate) {

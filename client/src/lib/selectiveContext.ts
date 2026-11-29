@@ -84,7 +84,7 @@ export function buildSelectiveContext(options: {
   promptText: string;
   allPeriods: Array<{ startDate: string; endDate?: string | null }>;
   allLogs: Array<{ logDate: string; flow?: any; symptoms?: string[]; mood?: any; notes?: any }>;
-  allEvents: Array<{ id?: string; title: string; date: string; endDate?: string | null }>;
+  allEvents: Array<{ id?: string; title: string; date: string; time?: string; endDate?: string | null }>;
   cycleStats?: {
     avgCycleLength: number;
     avgPeriodLength: number;
@@ -94,7 +94,7 @@ export function buildSelectiveContext(options: {
   };
   pendingEntry?: StructuredEntry | null;
   pendingEntries?: StructuredEntry[];
-  pendingEvents?: Array<{ id?: string; title: string; date: string; endDate?: string | null }>;
+  pendingEvents?: Array<{ id?: string; title: string; date: string; time?: string; endDate?: string | null }>;
   recentEntries?: StructuredEntry[];
   runningMemory?: string;
   today?: string;
@@ -117,7 +117,7 @@ export function buildSelectiveContext(options: {
     previousAssistantMessage = null,
   } = options;
 
-  const continuingEventCorrection = Boolean(openQuestion && /which\s+event|event\s+should\s+i\s+change|what\s+date\s+should\s+i\s+use\s+for/i.test(openQuestion));
+  const continuingEventCorrection = Boolean(openQuestion && /which\s+event|event\s+should\s+i\s+change|what\s+(?:date|time)\s+should\s+i\s+use\s+for/i.test(openQuestion));
   const hasCalendarContext = Boolean(
     (openQuestion && /calendar|event|plan|schedule/i.test(openQuestion)) ||
     (previousAssistantMessage && /calendar|event|plan|scheduled|on\s+[A-Z][a-z]{2}\s+\d/i.test(previousAssistantMessage))

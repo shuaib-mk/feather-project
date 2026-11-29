@@ -458,6 +458,8 @@ const conversationHistory = thread.conversationHistory;
     setIsProcessing(true);
     setTranscript(promptText);
     setAgentMessage("");
+    // A new submission is a new turn even when its wording is identical.
+    archivedPairRef.current = null;
     setRetryNotice(null);
     setPipelineStage("thinking");
     markVoiceTiming("send");
@@ -581,7 +583,7 @@ const conversationHistory = thread.conversationHistory;
           ? [{ role: "user" as const, content: promptText }, { role: "assistant" as const, content: shownMessage }]
           : [];
         const saved = savePersistentChat({
-          messages: [...conversationHistory, ...currentExchange],
+          messages: [...conversationHistory, ...(transcript && agentMessage ? [{ role: "user" as const, content: transcript }, { role: "assistant" as const, content: agentMessage }] : []), ...currentExchange],
           runningMemory: thread.runningMemory,
         });
         if (saved.runningMemory && saved.runningMemory !== thread.runningMemory) {
@@ -1244,7 +1246,7 @@ const conversationHistory = thread.conversationHistory;
               <div>
                 <span className="font-semibold text-stone-900 block font-sans text-sm">{e.title}</span>
                 <span className="text-stone-600 font-sans">
-                  {prettyDate(e.date)}
+                  {prettyDate(e.date)}{e.time ? ` at ${e.time}` : ""}
                 </span>
               </div>
               <div className="flex items-center gap-2">

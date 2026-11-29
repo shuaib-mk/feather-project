@@ -4,6 +4,7 @@ export interface CalendarEvent {
   id: string;
   title: string;
   date: string;
+  time?: string;
   endDate?: string;
   source: "manual" | "ics" | "voice";
   uid?: string;
@@ -41,9 +42,9 @@ function isLeakedDemoEventInRealMode(e: any): boolean {
  * different events even if title and start date match. Source is NOT part of
  * the key: the same "exam" on the same day saved by voice and again from Plan
  * Around It is one event, not two. */
-export function eventDedupeKey(e: { title: string; date: string; endDate?: string; uid?: string }): string {
+export function eventDedupeKey(e: { title: string; date: string; time?: string; endDate?: string; uid?: string }): string {
   const title = (e.title || "").toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  return [title, e.date, e.endDate || e.date, e.uid || ""].join("|");
+  return [title, e.date, e.endDate || e.date, e.uid || "", e.time || ""].join("|");
 }
 
 /** Collapse exact duplicates, keeping the first occurrence (stable order). */

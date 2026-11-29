@@ -6,6 +6,8 @@
 // 5. Tool Call Inspection & Observability
 
 import { getConfig } from "./config";
+import { parseEventTime, displayEventTime } from "./eventTime";
+import { wellbeingAnswer } from "./wellbeing";
 import { checkMedicalAdviceGuardrail, MEDICAL_REFUSAL_MESSAGE, checkSevereSymptomEscalation, SEVERE_SYMPTOM_ESCALATION_MESSAGE, getGuardrailResponseMessage, checkModelOutputGuard, REDIRECT_MESSAGES, checkFallSevereInput, SEVERE_FALL_CARE_MESSAGE } from "./guardrail";
 import { buildOwnDataAnswer, OVERLAP_DISCLAIMER_TEXT } from "./ownDataAnswer";
 import { buildOwnEventsAnswer, rangeFor, EVENT_TOPIC_SRC, GENERIC_CALENDAR_WORDS } from "./eventAnswers";
@@ -173,8 +175,8 @@ export interface AgentContext {
   recentEntries?: StructuredEntry[];
   locale?: string;
   matchedEvents?: Array<{ title: string; date: string }>;
-  events?: Array<{ id?: string; title: string; date: string; endDate?: string | null }>;
-  pendingEvents?: Array<{ id?: string; title: string; date: string; endDate?: string | null }>;
+  events?: Array<{ id?: string; title: string; date: string; time?: string; endDate?: string | null }>;
+  pendingEvents?: Array<{ id?: string; title: string; date: string; time?: string; endDate?: string | null }>;
   calendarVisible?: boolean;
   defaultDate?: string;
   landmarkPacks?: LandmarkPacks | null;
@@ -222,7 +224,7 @@ export interface AgentResult {
   usedLiveModel?: boolean;
   mode?: "live" | "offline";
   modeReason?: string | null;
-  plannedEvents?: Array<{ id?: string; title: string; date: string; endDate?: string }>;
+  plannedEvents?: Array<{ id?: string; title: string; date: string; time?: string; endDate?: string }>;
   usedPersonalAnchor?: boolean;
   message: string;
   entry?: StructuredEntry | null;
@@ -862,6 +864,8 @@ export async function runLavenderAgent(
   const startTime = Date.now();
   const activityTrail: ActivityStep[] = [];
   const toolCallsRecorded: ToolCallRecord[] = [];
+  const wellbeing = wellbeingAnswer(userPrompt);
+  if (wellbeing) return { message: wellbeing, entry: null, needsClarification: false, activityTrail: [], toolCalls: [], mode: "offline", modeReason: "General wellbeing information; no personal data fetched" };
   // Group 15.1: client-supplied history can never inject system/tool turns.
   conversationHistory = sanitizeConversationHistory(conversationHistory);
   if (!context.conversationHistory && conversationHistory?.length) {
@@ -1124,7 +1128,7 @@ export async function runLavenderAgent(
   // B3: a recent (already-saved) entry is only a correction target on explicit
   // correction language; a pending slip is always available to patch.
   const targetEntry = context.pendingEntry || (isCorrectionPhrase ? selectCorrectionTarget(userPrompt, null, context.recentEntry, context.recentEntries) : null);
-  let livePlannedEvents: Array<{ title: string; date: string; endDate?: string }> = [];
+  let livePlannedEvents: Array<{ title: string; date: string; time?: string; endDate?: string }> = [];
 
   if (!targetEntry && isCorrectionPhrase && !/\bperiod\s+(?:started|ended)\b/i.test(userPrompt)) {
     return {
@@ -1731,7 +1735,7 @@ export async function runLavenderAgent(
       activityTrail.push({ step: "Slip Recovery", detail: "Model returned prose only; on-device slip prepared from the same message", status: "done" });
     }
 
-    return ensureFactCoverageDisclosure({
+    return withUnsupportedTimeDisclosure(ensureFactCoverageDisclosure({
       message: finalMessage,
       entry: collectBackfillEntries && structuredEntries.length > 0 ? structuredEntries[0] : structuredEntry,
       replacesExisting: replacedViaCorrection || undefined,
@@ -1745,7 +1749,7 @@ export async function runLavenderAgent(
       mode: "live",
       modeReason: null,
       usedPersonalAnchor: usedPersonalAnchorLive,
-    }, userPrompt, today);
+    }, userPrompt, today), userPrompt);
   } catch (err: any) {
     console.error("[Lavender Agent] Error in runLavenderAgent:", err);
     return { ...fallbackResult, mode: "offline", modeReason: `Offline parser — Meta model not used (${err?.message || "Meta API request failed"})` };
@@ -2360,6 +2364,10 @@ export function splitReminderRequest(text: string): { supportedPart: string; rem
 }
 
 function withUnsupportedTimeDisclosure(result: AgentResult, text: string): AgentResult {
+  const clock = parseEventTime(text);
+  if (clock && result.plannedEvents?.length === 1) {
+    return { ...result, plannedEvents: result.plannedEvents.map(e => ({ ...e, time: clock })), message: result.message.includes(displayEventTime(clock)) ? result.message : result.message + ` Time: ${displayEventTime(clock)}.` };
+  }
   const time = text.match(CLOCK_TIME_RE)?.[0]?.trim();
   if (!time || (!(result.plannedEvents && result.plannedEvents.length) && !result.entry && !(result.entries && result.entries.length))) return result;
   const disclosure = result.plannedEvents?.length
@@ -2538,7 +2546,7 @@ export function resolveClarifyingAnswer(
   // Event-correction clarification is resolved once against the same calendar
   // objects. Recombine the original correction with the user's selection/date,
   // then clear the open question so it cannot loop verbatim.
-  if (/which\s+event\s+should\s+i\s+change|what\s+date\s+should\s+i\s+use\s+for/i.test(openQuestion)) {
+  if (/which\s+event\s+should\s+i\s+change|what\s+(?:date|time)\s+should\s+i\s+use\s+for/i.test(openQuestion)) {
     const resumed = parseLocally(`${prior} ${text}`.trim(), today, {
       ...context,
       openQuestion: null,
@@ -2752,6 +2760,8 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
   const offline = { mode: "offline" as const, modeReason: "Offline parser — Meta model not used (offline rule engine)" };
 
   const severeLocal = severeTier(text);
+  const wellbeing = wellbeingAnswer(text);
+  if (wellbeing) return { message: wellbeing, entry: null, needsClarification: false, activityTrail, toolCalls, ...offline };
   const severeWinsLocal = severeLocal.isSevere && hasClearLogStatement(text);
   let medicalTail: string | null = null;
   if (!severeWinsLocal && checkMedicalAdviceGuardrail(text).isRefusal) {
@@ -2778,9 +2788,6 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
     }
     const supported = parseLocally(reminder.supportedPart, today, context);
     return { ...supported, message: `${supported.message} ${unsupported}`.trim(), needsClarification: supported.needsClarification };
-  }
-  if (CLOCK_TIME_RE.test(text) && (context.pendingEvents?.length || context.events?.length) && /\b(?:move|shift|change|update|reschedule|make\s+it|actually|instead)\b/i.test(text) && !resolveUpcomingCalendarDate(text, today, context.landmarkPacks).date) {
-    return { message: "Feather stores calendar dates but not times yet, so I left the event unchanged.", entry: null, plannedEvents: [], needsClarification: false, activityTrail, toolCalls, ...offline };
   }
   // Q6.5: reminders are not supported; point at the calendar export instead.
   // Never quote a new window here.
@@ -3219,7 +3226,18 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
     }
 
     const targetEv = candidates[0];
-    let newDate: string | null = resolveUpcomingCalendarDate(text, today, context.landmarkPacks).date;
+    // Resolve the replacement clause, not the old date used to identify the event.
+    const replacementText = text.split(/\b(?:to|instead of)\b/i)[1] || text;
+    const newTime = parseEventTime(replacementText);
+    if (newTime) {
+      const updatedEvent = { ...targetEv, time: newTime };
+      return withIntent({ message: `${updatedEvent.title} on ${shortDateLabel(updatedEvent.date)} at ${displayEventTime(newTime)}. Review the update below.`, plannedEvents: [updatedEvent], replacesExisting: true, entry: null, needsClarification: false, activityTrail, toolCalls, ...offline }, text);
+    }
+    if (/\b(?:morning|afternoon|evening|night)\b/i.test(replacementText)) {
+      const q = `What time should I use for "${targetEv.title}"?`;
+      return { message: q, clarificationQuestion: q, needsClarification: true, entry: null, plannedEvents: [], activityTrail, toolCalls, ...offline };
+    }
+    let newDate: string | null = resolveUpcomingCalendarDate(replacementText, today, context.landmarkPacks).date;
     if (!newDate && /\b(?:one|a|1)\s+day\s+(?:earlier|before)\b/i.test(text)) newDate = addDaysToKey(targetEv.date, -1);
     if (!newDate && /\b(?:one|a|1)\s+day\s+(?:later|after)\b/i.test(text)) newDate = addDaysToKey(targetEv.date, 1);
 

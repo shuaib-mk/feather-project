@@ -7,6 +7,7 @@ import { resolveUpcomingCalendarDate } from "./dateArithmetic";
 import { resolveDateWindow } from "./dateWindow";
 import { isOwnEventsQuestion, isOverlapQuestion } from "./intent";
 import { normalizeSpeech } from "./speechNorm";
+import { displayEventTime } from "./eventTime";
 export interface OwnEventsContext {
   events?: Array<{ title: string; date: string; endDate?: string | null }> | null;
   periods?: Array<{ startDate: string; endDate?: string | null }>;
@@ -75,8 +76,8 @@ function label(key: string): string {
   return SHORT_MONTHS[parseInt(key.slice(5, 7), 10) - 1] + " " + parseInt(key.slice(8, 10), 10);
 }
 
-function fmt(ev: { title: string; date: string; endDate?: string | null }): string {
-  const base = ev.title + " on " + label(ev.date);
+function fmt(ev: { title: string; date: string; time?: string; endDate?: string | null }): string {
+  const base = ev.title + " on " + label(ev.date) + (ev.time ? " at " + displayEventTime(ev.time) : "");
   return ev.endDate && ev.endDate !== ev.date ? base + " to " + label(ev.endDate) : base;
 }
 
@@ -370,6 +371,7 @@ export function buildOwnEventsAnswer(text: string, ctx: OwnEventsContext): OwnEv
       id: e.id || e.title + "@" + e.date,
       title: String(e.title),
       date: e.date,
+      time: e.time,
       endDate: e.endDate,
       source: e.source || "manual",
     }));

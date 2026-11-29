@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 
 const suites = [
+  ["submission", ["npx", "tsx", "ai/test/submission.test.ts"]],
   ["guardrail", ["npx", "tsx", "ai/test/guardrail.test.ts"]],
   ["audit_fixes", ["npx", "tsx", "ai/test/audit_fixes.test.ts"]],
   ["date_resolution", ["npx", "tsx", "ai/test/date_resolution.test.ts"]],

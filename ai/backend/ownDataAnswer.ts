@@ -17,7 +17,7 @@ export const VERDICT_TAIL =
 
 export interface OwnDataContext {
   periods?: Array<{ startDate: string; endDate?: string | null }>;
-  logs?: Array<{ logDate: string; symptoms?: string[] | null; kind?: string | null }>;
+  logs?: Array<{ logDate: string; symptoms?: string[] | null; kind?: string | null; mood?: string | null; energy?: number | null; notes?: string | null }>;
   cycleStats?: { avgPeriodLength?: number; nextPeriodEarliest?: string | null; nextPeriodLatest?: string | null };
   /** Today (YYYY-MM-DD); needed for "days until" and history answers. */
   currentDate?: string;
@@ -161,6 +161,9 @@ export function buildOwnDataAnswer(text: string, ctx: OwnDataContext): OwnDataRe
       const parts: string[] = [];
       if (starts.includes(date)) parts.push("period start");
       if (log?.symptoms?.length) parts.push(log.symptoms.map(symLabel).join(", "));
+      if (log?.mood) parts.push(`mood: ${log.mood}`);
+      if (log?.energy != null) parts.push(`energy: ${log.energy}`);
+      if (log?.notes) parts.push(log.notes);
       return `${label(date)}${parts.length ? `: ${parts.join("; ")}` : ""}`;
     });
     return { kind: "own_data_answer", message: `Logged ${window.label}: ${details.join("; ")}.`, usedLiveModel: false };

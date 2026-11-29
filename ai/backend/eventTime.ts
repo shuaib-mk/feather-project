@@ -1,0 +1,15 @@
+/** Local wall-clock time; never infer a clock time from a day part. */
+export function parseEventTime(text: string): string | null {
+  const matches = [...text.matchAll(/\b(\d{1,2})(?::([0-5]\d))?\s*(a\.?m\.?|p\.?m\.?)\b|\b([01]?\d|2[0-3]):([0-5]\d)\b/gi)];
+  const m = matches.at(-1);
+  if (!m) return null;
+  if (m[4]) return `${m[4].padStart(2, '0')}:${m[5]}`;
+  const hour = Number(m[1]);
+  if (hour < 1 || hour > 12) return null;
+  return `${String(hour % 12 + (/^p/i.test(m[3]) ? 12 : 0)).padStart(2, '0')}:${m[2] || '00'}`;
+}
+export function displayEventTime(time?: string): string {
+  if (!time || !/^\d{2}:\d{2}$/.test(time)) return '';
+  const [h, m] = time.split(':').map(Number);
+  return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''}${h < 12 ? 'am' : 'pm'}`;
+}

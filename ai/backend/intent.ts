@@ -101,12 +101,13 @@ const OWN_DATA_PATTERNS = [
 ];
 export function isHistoryWindowQuestion(text: string): boolean {
   const t = normalizeSpeech(text).trim();
+  if (/\b(?:how\s+(?:was|were|did)|what\s+(?:was|were))\b/i.test(t) && /\b(?:feel|feeling|felt|mood|energy|symptoms?)\b/i.test(t) && /\b(?:yesterday|today|week|month|days?)\b/i.test(t)) return true;
   return /\b(?:what|which|show|list|tell)\b[^?.!]*\b(?:log|logged|record|recorded|entry|entries|history)\b/i.test(t) &&
     /\b(?:week|month|days?|today|yesterday|january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(t);
 }
 export function isOwnDataQuestion(text: string): boolean {
   const t = normalizeSpeech(text).trim(); if (!t) return false;
-  return OWN_DATA_PATTERNS.some((p) => p.test(t));
+  return isHistoryWindowQuestion(t) || OWN_DATA_PATTERNS.some((p) => p.test(t));
 }
 
 export function isQuestionOrInquiry(text: string): boolean {
@@ -188,8 +189,8 @@ export function classifyReasoningIntent(
   if (hasCorrection && context.hasPendingTarget) return "correction";
   if (hasMultipleSpeechActs) return "multi_intent";
   if (hasCorrection) return "correction";
-  if (asksCalendar) return "date_question";
   if (asksHistoryWindow) return "history_question";
+  if (asksCalendar) return "date_question";
   if (asksHistory || asksPersonalDomainQuestion) return "pattern_question";
   if (asksAnything && hasTemporalReference && !hasMedicalQuestion) return "date_question";
   if (!asksAnything && (hasLogAction || hasEventAction || hasTemporalReference)) return "logging";
