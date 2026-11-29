@@ -16,7 +16,7 @@ import { normalizeSpeech, stripConversationalNoise, isGibberish, detectConversat
 
 import { todayLocal, parseMonthDay, isValidDateKey, addDaysToKey, diffDateKeys } from "../../client/src/lib/localDate";
 import { evaluateEventOverlap, type PeriodRecord } from "../../client/src/lib/periodEngine";
-import { registerOrFindSymptom, loadCustomSymptoms } from "../../client/src/lib/customSymptoms";
+import { registerOrFindSymptom, loadCustomSymptoms, isValidCustomSymptomName } from "../../client/src/lib/customSymptoms";
 import { estimateTokens } from "../../client/src/lib/chatPersistence";
 import { classifyMessageIntent, findReferencedEvents } from "../../client/src/lib/selectiveContext";
 import {
@@ -32,7 +32,7 @@ import {
   type LandmarkPacks,
 } from "./dateArithmetic";
 import { MILESTONES_DATA } from "./landmarks";
-import { classifyIntent, isOwnDataQuestion, isQuestionOrInquiry, isOwnEventsQuestion, isSymptomPatternQuestion, CALENDAR_ACTIVITY_WORDS, EVENT_WORDS } from "./intent";
+import { classifyIntent, isOwnDataQuestion, isQuestionOrInquiry, isOwnEventsQuestion, isSymptomPatternQuestion, isTimedCalendarCreation, CALENDAR_ACTIVITY_WORDS, EVENT_WORDS } from "./intent";
 import { en } from "./lexicon/en";
 import { hi } from "./lexicon/hi";
 import { ml } from "./lexicon/ml";
@@ -906,12 +906,36 @@ export function previewMessage(result: AgentResult): string {
   return message.includes('nothing has been saved yet') ? message : message + ' Review and confirm below; nothing has been saved yet.';
 }
 
+/** Final code-enforced precedence check for model results. The model can help
+ * fill slots and word replies, but cannot change the router's action type or
+ * attach symptoms that were not present in this turn. */
+export function enforceRouterDecision(text: string, modelResult: AgentResult, context: AgentContext = {}, history: any[] = []): AgentResult {
+  const intent = classifyIntent(text);
+  if (intent === "plan_event") {
+    const local = parseLocally(text, context.currentDate || todayLocal(), { ...context, conversationHistory: history });
+    if (local.plannedEvents?.length) return { ...local, message: previewMessage(local), mode: "offline", usedLiveModel: false };
+    const question = "I couldn't confidently resolve that calendar event. What activity and date should I use?";
+    return { ...local, message: question, entry: null, entries: [], plannedEvents: [], needsClarification: true, clarificationQuestion: question, mode: "offline", usedLiveModel: false };
+  }
+
+  if (["period_start", "period_end", "daily_log"].includes(intent) && !splitLogAndQuestion(text) && !splitReminderRequest(text) && modelResult.plannedEvents?.length) {
+    const local = parseLocally(text, context.currentDate || todayLocal(), { ...context, conversationHistory: history });
+    const localEntries = local.entries?.length ? local.entries : local.entry ? [local.entry] : [];
+    if (localEntries.length) return { ...local, message: previewMessage({ ...local, plannedEvents: [] }), plannedEvents: [], mode: "offline", usedLiveModel: false };
+    const question = "What would you like to log, and for which date?";
+    return { ...modelResult, message: question, entry: null, entries: [], plannedEvents: [], needsClarification: true, clarificationQuestion: question };
+  }
+  return modelResult;
+}
+
 export async function runLavenderAgent(
   userPrompt: string, context: AgentContext = {}, conversationHistory: Array<{ role: "user" | "assistant" | "system" | "tool"; content: string }> = [],
 ): Promise<AgentResult> {
   const decision = resolveAuthoritativeDecision(userPrompt, context, conversationHistory);
   if (decision) return decision;
   const result = await runModelAgent(userPrompt, context, conversationHistory);
+  const routedResult = enforceRouterDecision(userPrompt, result, context, conversationHistory);
+  if (routedResult !== result) return routedResult;
   if (isQuestionOrInquiry(userPrompt) && !splitLogAndQuestion(userPrompt) && (result.entry || result.entries?.length)) {
     return { message: wellbeingAnswer(userPrompt) || 'I haven’t recorded anything. Could you clarify what you would like to know?', entry: null, entries: [], plannedEvents: [], needsClarification: true, clarificationQuestion: 'What would you like to know?', activityTrail: result.activityTrail, toolCalls: result.toolCalls };
   }
@@ -1572,7 +1596,7 @@ export async function runModelAgent(
               activityTrail.push({ step: "Structured Entry", detail: "Prepared log for " + fnArgs.date, status: "done" });
               structuredEntry = {
                 date: sourceEntry.date, endDate: sourceEntry.endDate || null, flow: sourceEntry.flow || null,
-                symptoms: sourceEntry.symptoms.map((symptom: string) => registerOrFindSymptom(symptom)),
+                symptoms: sourceEntry.symptoms.map((symptom: string) => registerOrFindSymptom(symptom)).filter(Boolean),
                 mood: sourceEntry.mood || null, energy: sourceEntry.energy ?? null, sleep: sourceEntry.sleep ?? null, notes: userPrompt,
                 isApproximate: sourceEntry.isApproximate || false, landmarkName: sourceEntry.landmarkName || null, kind: sourceEntry.kind || "daily_log",
               };
@@ -1719,7 +1743,7 @@ export async function runModelAgent(
           }
           centry = {
             date: cargs.date || today, endDate: cargs.endDate || null, flow: cargs.flow || null,
-            symptoms: (cargs.symptoms || []).map((st: string) => registerOrFindSymptom(st)),
+            symptoms: (cargs.symptoms || []).map((st: string) => registerOrFindSymptom(st)).filter(Boolean),
             mood: cargs.mood || null, energy: cargs.energy ?? null, sleep: cargs.sleep ?? null, notes: cargs.notes || null,
             isApproximate: cargs.isApproximate || false, landmarkName: cargs.landmarkName || null, kind: cargs.kind || "daily_log",
           };
@@ -1940,7 +1964,7 @@ export function extractWithLexicon(text: string): LexiconExtraction {
     // A legacy custom symptom can be matched only in an explicit symptom
     // phrase. This prevents an old model-created label such as "it to my
     // calendar" from becoming a chip just because those instruction words recur.
-    if (idx >= 0 && hasExplicitCustomSymptomContext(lower, c) && !isNegatedAt(lower, idx)) {
+    if (idx >= 0 && isValidCustomSymptomName(c) && hasExplicitCustomSymptomContext(lower, c) && !isNegatedAt(lower, idx)) {
       if (!symptoms.includes(c)) symptoms.push(c);
     }
   }
@@ -1951,7 +1975,7 @@ export function extractWithLexicon(text: string): LexiconExtraction {
     const bodyPart = achingMatch[1].trim();
     if (bodyPart && !["it", "that", "there", "i", "which", "what"].includes(bodyPart)) {
       const symName = registerOrFindSymptom(`${bodyPart} ${achingMatch[2] === "aching" ? "aching" : achingMatch[2]}`);
-      if (!symptoms.includes(symName)) symptoms.push(symName);
+      if (symName && isValidCustomSymptomName(symName) && !symptoms.includes(symName)) symptoms.push(symName);
     }
   }
 
@@ -1960,7 +1984,7 @@ export function extractWithLexicon(text: string): LexiconExtraction {
   if (bodySymptomMatch && !isNegatedAt(lower, bodySymptomMatch.index!)) {
     const rawSym = `${bodySymptomMatch[1]} on ${bodySymptomMatch[2]}`;
     const symName = registerOrFindSymptom(rawSym);
-    if (!symptoms.includes(symName)) symptoms.push(symName);
+    if (symName && isValidCustomSymptomName(symName) && !symptoms.includes(symName)) symptoms.push(symName);
   }
 
   // Open-vocabulary logging commands: the words between the command and its
@@ -1976,9 +2000,9 @@ export function extractWithLexicon(text: string): LexiconExtraction {
       .replace(/\s+/g, " ")
       .trim();
     const reserved = new RegExp("\\b(?:period|flow|bleeding|spotting|calendar|schedule|reminder|add|create|book|plan|" + EVENT_WORDS.join("|") + ")\\b", "i");
-    if (candidate && !reserved.test(candidate) && candidate.split(/\s+/).length <= 6) {
+    if (candidate && !reserved.test(candidate) && candidate.split(/\s+/).length <= 6 && isValidCustomSymptomName(candidate)) {
       const symName = registerOrFindSymptom(candidate);
-      if (!symptoms.includes(symName)) symptoms.push(symName);
+      if (symName && isValidCustomSymptomName(symName) && !symptoms.includes(symName)) symptoms.push(symName);
     }
   }
   let flow: StructuredEntry["flow"] = null;
@@ -3225,9 +3249,7 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
   }
   // An explicit, dated calendar action starts a new event even if an unrelated
   // cycle slip was left open from an earlier turn.
-  const explicitCalendarPlanRequest = /\b(?:add|schedule|book|create|plan|put\s+down|set\s+up)\b/i.test(text)
-    && /\b(?:exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|meeting|appointment|birthday|anniversary|concert|class|session|lesson|seminar|lecture|rehearsal|workshop|event|yoga|gym|running?|swimming?|workout|practice|training|walking?|cycling|pilates|dancing?|meditation|exercise)\b/i.test(text)
-    && /\b(?:today|tomorrow|yesterday|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|20\d{2}-\d{2}-\d{2})\b/i.test(text);
+  const explicitCalendarPlanRequest = isTimedCalendarCreation(text) || classifyIntent(text) === "plan_event";
   const hasPendingSlip = !explicitCalendarPlanRequest && (!!context.pendingEntry || (context.pendingEntries || []).length > 0);
   const hasPendingEvent = (context.pendingEvents || []).length > 0;
   // Group 3: with a slip pending, a cue-less message ("actually, it started
@@ -3697,8 +3719,9 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
       const hasEventNounInClauseOrSentence = /\b(exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|class|session|lesson|seminar|lecture|rehearsal|workshop|birthday|anniversary|deadline|meeting|travel|holiday|plan|planning|shaadi|sangeet|yoga|gym|running?|swimming?|workout|practice|training|walking?|cycling|pilates|dancing?|meditation|exercise)\b/i.test(localSentence);
       const hasCycleOrSymptomInSentence = /\b(period|periods|flow|spotting|bled|bleed|bleeding|menstruat\w*|cramps?|headaches?|nausea|fatigue|bloating|backache|back pain|tender breasts|mood|acne|insomnia|cravings|diarrhea|constipation|dizziness|hot flashes)\b/i.test(localSentence);
       const cleanedCandidate = cleanTitle(clauseBeforeDate);
-      if (!hasEventNounInClauseOrSentence && (cleanedCandidate === "" || hasCycleOrSymptomInSentence || /^(?:to|from|and|on|at|until|till)$/i.test(cleanedCandidate))) continue;
-      if (/\b(period|periods|flow|spotting|bled|bleed|bleeding|menstruat\w*)/i.test(clauseBeforeDate) && !/\b(exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|class|session|lesson|seminar|lecture|rehearsal|workshop|birthday|anniversary|deadline|meeting|travel|holiday|shaadi|sangeet|yoga|gym|running?|swimming?|workout|practice|training|walking?|cycling|pilates|dancing?|meditation|exercise)\b/i.test(clauseBeforeDate)) continue;
+      const genericTimedTitle = isTimedCalendarCreation(localSentence) && cleanedCandidate.split(/\s+/).length > 0;
+      if (!hasEventNounInClauseOrSentence && !genericTimedTitle && (cleanedCandidate === "" || hasCycleOrSymptomInSentence || /^(?:to|from|and|on|at|until|till)$/i.test(cleanedCandidate))) continue;
+      if (/\b(period|periods|flow|spotting|bled|bleed|bleeding|menstruat\w*)/i.test(clauseBeforeDate) && !hasEventNounInClauseOrSentence && !genericTimedTitle) continue;
       const title = sanitizeEventTitle(focusNounTitle(cleanedCandidate || "Event", localSentence));
       if (!resolvedDate || !isValidDateKey(resolvedDate)) { planDateInvalid = true; continue; }
       const trailingRange = text.slice(m.index + rawDate.length).match(/^\s*(?:to|till|through|until)\s+((?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?))/i);

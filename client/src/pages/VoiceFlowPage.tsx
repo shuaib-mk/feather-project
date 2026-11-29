@@ -19,7 +19,8 @@ import { WebSpeechRecognizer, isWebSpeechSupported } from "../lib/webSpeech";
 import { loadPersistentChat, savePersistentChat, clearPersistentChat } from "../lib/chatPersistence";
 import { buildSelectiveContext } from "../lib/selectiveContext";
 import { isQuestionOrInquiry } from "../../../ai/backend/intent";
-import { loadCustomSymptoms } from "../lib/customSymptoms";
+import { loadCustomSymptoms, isValidCustomSymptomName } from "../lib/customSymptoms";
+import { describeAiExecution } from "../lib/aiExecutionDisclosure";
 
 /** Prompt 12 (Group B): voice round-trip instrumentation. Marks live in
  * window.featherVoicePerf.marks for before/after measurement; no UI effect. */
@@ -111,8 +112,8 @@ const COMMON_SYMPTOMS: Array<{ key: ValidSymptom; label: string }> = [
 function afterSaveWording(message: string | null | undefined): string | null | undefined {
   if (!message) return message;
   return message
-    .replace(/I've prepared your log for ([^.]+)\. Please review and confirm below\./, "Your log for $1 is saved.")
-    .replace(/\s*Please review and confirm below\./, "");
+    .replace(/\s*(?:review and confirm below; nothing has been saved yet|review and confirm below|please review and confirm below)\.?/gi, "")
+    .trim();
 }
 
 export function VoiceFlowPage() {
@@ -576,7 +577,11 @@ const conversationHistory = thread.conversationHistory;
       );
 
       const hasSlip = !!res.entry || !!((res as any).entries && (res as any).entries.length > 0) || !!((res as any).plannedEvents && (res as any).plannedEvents.length > 0) || !!(res.planOverlaps && res.planOverlaps.length > 0);
-      const proposalMessage = previewMessage(res);
+      const executionDisclosure = describeAiExecution(res, Boolean(aiSettings.apiKey.trim()));
+      const baseProposalMessage = previewMessage(res);
+      const proposalMessage = executionDisclosure.replySuffix
+        ? `${baseProposalMessage}\n${executionDisclosure.replySuffix}`
+        : baseProposalMessage;
       const shownMessage = resolveShownMessage(proposalMessage, hasSlip, !!res.needsClarification);
       setAgentMessage(shownMessage);
       setCareSignpost((res as any).careSignpost || null);
@@ -729,7 +734,7 @@ const conversationHistory = thread.conversationHistory;
       {
         logDate: confirmEntry.date,
         flow: confirmEntry.flow || null,
-        symptoms: confirmEntry.symptoms || [],
+        symptoms: (confirmEntry.symptoms || []).filter(isValidCustomSymptomName),
         mood: confirmEntry.mood || null,
         energy: confirmEntry.energy || null,
         sleepHours: confirmEntry.sleep || null,
@@ -863,7 +868,7 @@ const conversationHistory = thread.conversationHistory;
     const seen = new Set(COMMON_SYMPTOMS.map((s) => s.key));
 
     for (const c of registeredCustomSymptoms) {
-      if (!seen.has(c)) {
+      if (isValidCustomSymptomName(c) && !seen.has(c)) {
         seen.add(c);
         list.push({
           key: c,
@@ -875,7 +880,7 @@ const conversationHistory = thread.conversationHistory;
     if (confirmEntry?.symptoms) {
       for (const s of confirmEntry.symptoms) {
         const base = s.replace(/\s*\([^)]*\)$/, "").trim();
-        if (base && !seen.has(base)) {
+        if (isValidCustomSymptomName(base) && !seen.has(base)) {
           seen.add(base);
           list.push({
             key: base,
@@ -987,8 +992,12 @@ const conversationHistory = thread.conversationHistory;
                 <h2 className="font-serif text-sm font-semibold text-stone-900 truncate">Feather AI</h2>
               </div>
               <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-sans text-stone-500 truncate">
-                <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                <span className="truncate">Active: <strong>{PROVIDER_PRESETS[aiSettings.provider]?.name.split(" ")[0]}</strong> ({aiSettings.model})</span>
+                <span className={`size-1.5 rounded-full shrink-0 ${agentMode?.mode === "live" && agentMode?.usedLiveModel !== false && !agentMode?.isOfflineFallback ? "bg-emerald-500 animate-pulse" : "bg-amber-500"}`} />
+                <span className="truncate">{describeAiExecution(
+                  agentMode,
+                  Boolean(aiSettings.apiKey.trim()),
+                  `${PROVIDER_PRESETS[aiSettings.provider]?.name.split(" ")[0]} (${aiSettings.model})`,
+                ).label}</span>
               </div>
             </div>
           </div>

@@ -119,11 +119,23 @@ export function isQuestionOrInquiry(text: string): boolean {
   return /^(?:when|what|how|where|why|who|is|are|am\s+i|was|were|do\s+(?:i|you|we)|did\s+(?:i|you|we)|does\s+(?:it|this)|have\s+(?:i|you|we)|has\s+(?:it|this)|had\s+(?:i|you)|can\s+(?:i|you)|could\s+(?:i|you)|will\s+(?:i|you|it|my)|would\s+(?:it|this)|check\s+(?:if|whether|my|calendar|schedule)|see\s+(?:if|whether)|find\s+(?:if|out)|tell\s+me|show|list|explain|look\s+up)\b/i.test(clean);
 }
 
-function isTimedCalendarCreation(text: string): boolean {
-  return EVENT_WORDS.some((word) => new RegExp(`\\b${word}\\b`, "i").test(text))
-    && /\b(?:today|tomorrow|yesterday|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}|20\d{2}-\d{2}-\d{2})\b/i.test(text)
-    && /\b(?:at\s+)?(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)\b|\b(?:at\s+)?(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:at\s+)?(?:1[0-2]|0?[1-9])\s+(?:in\s+the\s+)?(?:morning|afternoon|evening|night)\b|\b(?:morning|afternoon|evening|night)\b[^.?!]{0,50}\bat\s+(?:1[0-2]|0?[1-9])\b/i.test(text)
-    && !/\b(?:period\s+(?:started|began|came)|started\s+my\s+period|got\s+my\s+period)\b/i.test(text);
+const CALENDAR_DATE_RE = /\b(?:today|tomorrow|yesterday|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}|20\d{2}-\d{2}-\d{2})\b/i;
+const CALENDAR_CLOCK_RE = /\b(?:at\s+)?(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)\b|\b(?:at\s+)?(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:at\s+)?(?:1[0-2]|0?[1-9])\s+(?:in\s+the\s+)?(?:morning|afternoon|evening|night)\b|\b(?:morning|afternoon|evening|night)\b[^.?!]{0,50}\bat\s+(?:1[0-2]|0?[1-9])\b/i;
+const CALENDAR_COMMAND_RE = /\b(?:add|schedule|book|create|plan|put\s+down|put\s+(?:it|this|that)\s+(?:on|in)|set\s+up)\b/i;
+const CALENDAR_FILLER_RE = /\b(?:please|can|could|you|add|schedule|book|create|plan|put|down|set|up|it|this|that|to|on|in|my|the|a|an|calendar|agenda)\b/gi;
+
+/** A timed dated creation with a real title phrase is a calendar event even
+ * when its activity noun is new to Feather. Creation grammar supplies intent;
+ * it does not depend on a growing list of activity names. */
+export function isTimedCalendarCreation(text: string): boolean {
+  if (!CALENDAR_DATE_RE.test(text) || !CALENDAR_CLOCK_RE.test(text) || !CALENDAR_COMMAND_RE.test(text)) return false;
+  if (/\b(?:period\s+(?:started|began|came)|started\s+my\s+period|got\s+my\s+period)\b/i.test(text)) return false;
+  const explicitCalendarTarget = /\b(?:to|on)\s+(?:my\s+)?(?:calendar|agenda)\b/i.test(text);
+  if (!explicitCalendarTarget && /\b(?:log|record|track|note)\s+(?:my\s+)?(?:period|cramps?|headaches?|nausea|fatigue|bloating|bleeding|spotting)\b/i.test(text)) return false;
+  const date = CALENDAR_DATE_RE.exec(text);
+  const titlePrefix = date ? text.slice(0, date.index) : "";
+  const titleWords = titlePrefix.toLowerCase().replace(CALENDAR_FILLER_RE, " ").match(/[a-z][a-z'-]*/g) || [];
+  return titleWords.length > 0;
 }
 
 /** Deterministic intent classifier. Intent first: no loggable content -> no log slip. */
@@ -146,7 +158,7 @@ export function classifyIntent(text: string, hasPendingEntry: boolean = false): 
   const namesPeriodStart = /\b(?:period\s+(?:started|began|came)|started\s+my\s+period|got\s+my\s+period)\b/i.test(norm);
   // An explicitly timed, dated activity booking is a calendar action even if
   // the utterance also contains conversational filler or a symptom-like word.
-  if (hasEvent && hasDate && hasTime && hasCalendarAction && !namesPeriodStart) return "plan_event";
+  if (isTimedCalendarCreation(norm) || (hasEvent && hasDate && hasTime && hasCalendarAction && !namesPeriodStart)) return "plan_event";
   if (hasEvent && !hasLog) return "plan_event";
   if (/\bperiod\s+(ended|stopped|finished)\b|\bflow\s+stopped\b/.test(lower)) return "period_end";
   if (/\bperiod\s+(started|began|came)\b|\bstarted\s+my\s+period\b|\bgot\s+my\s+period\b/.test(lower)) return "period_start";

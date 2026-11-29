@@ -31,6 +31,14 @@ export interface SymptomDetail {
 const CUSTOM_SYMPTOMS_KEY = "feather_custom_symptoms_v1";
 const DEMO_CUSTOM_SYMPTOMS_KEY = "feather_demo_custom_symptoms_v1";
 const inMemoryCustomSymptoms = new Set<string>();
+const SYMPTOM_FILLER_WORDS = new Set([
+  "it", "this", "that", "these", "those", "them", "they", "he", "she", "we", "you", "me", "us",
+  "a", "an", "the", "my", "your", "our", "their", "to", "on", "in", "at", "for", "from", "with", "and", "or",
+]);
+const NON_SYMPTOM_DOMAIN_WORDS = new Set([
+  "add", "move", "change", "set", "put", "schedule", "book", "create", "plan", "remind", "reminder", "notify", "alert",
+  "calendar", "agenda", "event", "events", "period", "cycle", "log", "entry", "record", "note", "track",
+]);
 
 function isDemoActive(): boolean {
   try {
@@ -50,24 +58,25 @@ function getStorageKey(): string {
 /** Loads registered custom symptoms from localStorage or in-memory fallback. Safe for SSR/Node. */
 export function loadCustomSymptoms(): string[] {
   try {
-    if (typeof localStorage === "undefined") return Array.from(inMemoryCustomSymptoms);
+    if (typeof localStorage === "undefined") return Array.from(inMemoryCustomSymptoms).filter(isValidCustomSymptomName);
     const raw = localStorage.getItem(getStorageKey());
-    if (!raw) return Array.from(inMemoryCustomSymptoms);
+    if (!raw) return Array.from(inMemoryCustomSymptoms).filter(isValidCustomSymptomName);
     const parsed = JSON.parse(raw);
-    const list = Array.isArray(parsed) ? parsed : [];
+    const list = Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === "string" && isValidCustomSymptomName(s)) : [];
     list.forEach((s) => inMemoryCustomSymptoms.add(s));
     return list;
   } catch {
-    return Array.from(inMemoryCustomSymptoms);
+    return Array.from(inMemoryCustomSymptoms).filter(isValidCustomSymptomName);
   }
 }
 
 /** Saves custom symptoms list to localStorage and in-memory fallback. */
 export function saveCustomSymptoms(symptoms: string[]): void {
-  symptoms.forEach((s) => inMemoryCustomSymptoms.add(s));
+  const valid = symptoms.filter(isValidCustomSymptomName);
+  valid.forEach((s) => inMemoryCustomSymptoms.add(s));
   try {
     if (typeof localStorage === "undefined") return;
-    localStorage.setItem(getStorageKey(), JSON.stringify(symptoms));
+    localStorage.setItem(getStorageKey(), JSON.stringify(valid));
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("feather_custom_symptoms_changed"));
     }
@@ -88,6 +97,17 @@ export function normalizeSymptomName(name: string): string {
   return cleaned.replace(/\s+/g, " ").trim();
 }
 
+/** Rejects command fragments and app/domain labels from the open-vocabulary
+ * symptom registry while retaining content-bearing user symptom phrases. */
+export function isValidCustomSymptomName(name: string): boolean {
+  const norm = normalizeSymptomName(name);
+  if (!norm || norm.length > 64) return false;
+  const words = norm.split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 8) return false;
+  if (words.some((word) => NON_SYMPTOM_DOMAIN_WORDS.has(word))) return false;
+  return words.some((word) => !SYMPTOM_FILLER_WORDS.has(word) && /[a-z\p{L}]/iu.test(word));
+}
+
 /**
  * Checks if candidate matches an existing built-in or custom symptom.
  * If not, registers it as a new custom symptom. Returns the canonical symptom name.
@@ -105,6 +125,11 @@ export function registerOrFindSymptom(candidate: string): string {
     if (b === "bloating" && (norm === "bloated" || norm === "bloat")) return "bloating";
     if (b === "fatigue" && (norm === "tired" || norm === "exhausted" || norm === "low energy")) return "fatigue";
     if (b === "nausea" && (norm === "nauseous" || norm === "sick to stomach")) return "nausea";
+  }
+
+  if (!isValidCustomSymptomName(norm)) {
+    console.info("[symptom-validation] dropped a non-symptom label");
+    return "";
   }
 
   // 2. Check registered custom symptoms

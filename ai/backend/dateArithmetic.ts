@@ -500,7 +500,7 @@ export function applySlipCorrections(
         changes.push(`Removed symptom: ${oldSym}`);
       }
       const reg = registerOrFindSymptom(newSym);
-      if (!updated.symptoms.includes(reg)) {
+      if (reg && !updated.symptoms.includes(reg)) {
         updated.symptoms.push(reg);
         changes.push(`Added symptom: ${reg}`);
       }

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { parseLocally, runLavenderAgent, resolveAuthoritativeDecision, extractWithLexicon } from '../backend/agent';
+import { parseLocally, runLavenderAgent, resolveAuthoritativeDecision, extractWithLexicon, enforceRouterDecision } from '../backend/agent';
 import { classifyIntent } from '../backend/intent';
+import { isValidCustomSymptomName } from '../../client/src/lib/customSymptoms';
+import { describeAiExecution } from '../../client/src/lib/aiExecutionDisclosure';
 import { buildOwnEventsAnswer } from '../backend/eventAnswers';
 import { buildOwnDataAnswer } from '../backend/ownDataAnswer';
 import { parseEventTime } from '../backend/eventTime';
@@ -85,6 +87,35 @@ const recentFlight = recentEventReferences(
   [{ role: 'assistant', content: 'Your flight is on Jan 16.' }],
 );
 assert.deepEqual(recentFlight.map((event: any) => event.id), ['f']);
+for (const [text, title, time] of [
+  ['bouldering drills on Dec 14 at 7pm, add it to my calendar', 'bouldering drills', '19:00'],
+  ['kayaking practice Dec 16 at 8 in the morning, put it on my calendar', 'kayaking practice', '08:00'],
+]) {
+  assert.equal(classifyIntent(text), 'plan_event');
+  const parsed = parseLocally(text, today, { currentDate: today, pendingEntry: { date: '2026-10-30', flow: 'medium', symptoms: ['fatigue'] } as any });
+  assert.equal(parsed.plannedEvents?.[0]?.title, title, JSON.stringify(parsed));
+  assert.equal(parsed.plannedEvents?.[0]?.time, time, JSON.stringify(parsed));
+  assert.equal(parsed.entry, null);
+  assert.deepEqual(extractWithLexicon(text).symptoms, []);
+}
+const fakeLogFromEvent = enforceRouterDecision('bouldering drills on Dec 14 at 7pm, add it to my calendar', {
+  message: 'Saved period log.', entry: { date: today, flow: 'medium', symptoms: ['fatigue'], mood: null, energy: null, sleep: null, notes: null, kind: 'period_started' },
+  plannedEvents: [], needsClarification: false, activityTrail: [], toolCalls: [],
+}, { currentDate: today });
+assert.equal(fakeLogFromEvent.entry, null);
+assert.equal(fakeLogFromEvent.plannedEvents?.[0]?.title, 'bouldering drills');
+const fakeEventFromLog = enforceRouterDecision('my period started today', {
+  message: 'Added a dentist appointment.', entry: null, plannedEvents: [{ title: 'dentist appointment', date: '2026-12-10' }],
+  needsClarification: false, activityTrail: [], toolCalls: [],
+}, { currentDate: today });
+assert.equal(fakeEventFromLog.plannedEvents?.length, 0);
+assert.equal(fakeEventFromLog.entry?.kind, 'period_started');
+assert.deepEqual(fakeEventFromLog.entry?.symptoms, []);
+for (const label of ['It', 'It To My Calendar', 'add it', 'move it', 'to my calendar', 'on the']) assert.equal(isValidCustomSymptomName(label), false, label);
+assert.equal(isValidCustomSymptomName('knees aching'), true);
+assert.deepEqual(describeAiExecution(null, false), { label: 'Offline answers — no API key set', replySuffix: 'On-device answer — no API key is set.' });
+assert.match(describeAiExecution({ mode: 'offline', isOfflineFallback: true }, true).label, /live AI unavailable/);
+assert.equal(describeAiExecution({ mode: 'live', usedLiveModel: true }, true, 'Groq (model)').label, 'Active: Groq (model)');
 console.log('Submission regression checks passed. These are automated, not microphone or browser tests.');
 
 // Exercise the actual BYOK client boundary, with a successful but adversarial

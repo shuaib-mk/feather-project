@@ -1017,8 +1017,19 @@ function isQuestionOrInquiry(text) {
   const clean = t.replace(/^(?:yo+|hey+|hi+|hello+|sup|howdy|so|well|damn|pls|please|okay|ok|bro|bitch|dude)\b[\s,]*/i, "").trim();
   return /^(?:when|what|how|where|why|who|is|are|am\s+i|was|were|do\s+(?:i|you|we)|did\s+(?:i|you|we)|does\s+(?:it|this)|have\s+(?:i|you|we)|has\s+(?:it|this)|had\s+(?:i|you)|can\s+(?:i|you)|could\s+(?:i|you)|will\s+(?:i|you|it|my)|would\s+(?:it|this)|check\s+(?:if|whether|my|calendar|schedule)|see\s+(?:if|whether)|find\s+(?:if|out)|tell\s+me|show|list|explain|look\s+up)\b/i.test(clean);
 }
+var CALENDAR_DATE_RE = /\b(?:today|tomorrow|yesterday|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}|20\d{2}-\d{2}-\d{2})\b/i;
+var CALENDAR_CLOCK_RE = /\b(?:at\s+)?(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)\b|\b(?:at\s+)?(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:at\s+)?(?:1[0-2]|0?[1-9])\s+(?:in\s+the\s+)?(?:morning|afternoon|evening|night)\b|\b(?:morning|afternoon|evening|night)\b[^.?!]{0,50}\bat\s+(?:1[0-2]|0?[1-9])\b/i;
+var CALENDAR_COMMAND_RE = /\b(?:add|schedule|book|create|plan|put\s+down|put\s+(?:it|this|that)\s+(?:on|in)|set\s+up)\b/i;
+var CALENDAR_FILLER_RE = /\b(?:please|can|could|you|add|schedule|book|create|plan|put|down|set|up|it|this|that|to|on|in|my|the|a|an|calendar|agenda)\b/gi;
 function isTimedCalendarCreation(text) {
-  return EVENT_WORDS.some((word) => new RegExp(`\\b${word}\\b`, "i").test(text)) && /\b(?:today|tomorrow|yesterday|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}|20\d{2}-\d{2}-\d{2})\b/i.test(text) && /\b(?:at\s+)?(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)\b|\b(?:at\s+)?(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:at\s+)?(?:1[0-2]|0?[1-9])\s+(?:in\s+the\s+)?(?:morning|afternoon|evening|night)\b|\b(?:morning|afternoon|evening|night)\b[^.?!]{0,50}\bat\s+(?:1[0-2]|0?[1-9])\b/i.test(text) && !/\b(?:period\s+(?:started|began|came)|started\s+my\s+period|got\s+my\s+period)\b/i.test(text);
+  if (!CALENDAR_DATE_RE.test(text) || !CALENDAR_CLOCK_RE.test(text) || !CALENDAR_COMMAND_RE.test(text)) return false;
+  if (/\b(?:period\s+(?:started|began|came)|started\s+my\s+period|got\s+my\s+period)\b/i.test(text)) return false;
+  const explicitCalendarTarget = /\b(?:to|on)\s+(?:my\s+)?(?:calendar|agenda)\b/i.test(text);
+  if (!explicitCalendarTarget && /\b(?:log|record|track|note)\s+(?:my\s+)?(?:period|cramps?|headaches?|nausea|fatigue|bloating|bleeding|spotting)\b/i.test(text)) return false;
+  const date = CALENDAR_DATE_RE.exec(text);
+  const titlePrefix = date ? text.slice(0, date.index) : "";
+  const titleWords = titlePrefix.toLowerCase().replace(CALENDAR_FILLER_RE, " ").match(/[a-z][a-z'-]*/g) || [];
+  return titleWords.length > 0;
 }
 function classifyIntent(text, hasPendingEntry = false) {
   const norm = normalizeSpeech(text);
@@ -1034,7 +1045,7 @@ function classifyIntent(text, hasPendingEntry = false) {
   const hasTime = /\b(?:at\s+)?(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)\b|\b(?:at\s+)?(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:at\s+)?(?:1[0-2]|0?[1-9])\s+(?:in\s+the\s+)?(?:morning|afternoon|evening|night)\b|\b(?:morning|afternoon|evening|night)\b[^.?!]{0,50}\bat\s+(?:1[0-2]|0?[1-9])\b/i.test(norm);
   const hasCalendarAction = /\b(?:add|schedule|book|create|plan|put\s+down|set\s+up)\b/i.test(norm);
   const namesPeriodStart = /\b(?:period\s+(?:started|began|came)|started\s+my\s+period|got\s+my\s+period)\b/i.test(norm);
-  if (hasEvent && hasDate && hasTime && hasCalendarAction && !namesPeriodStart) return "plan_event";
+  if (isTimedCalendarCreation(norm) || hasEvent && hasDate && hasTime && hasCalendarAction && !namesPeriodStart) return "plan_event";
   if (hasEvent && !hasLog) return "plan_event";
   if (/\bperiod\s+(ended|stopped|finished)\b|\bflow\s+stopped\b/.test(lower)) return "period_end";
   if (/\bperiod\s+(started|began|came)\b|\bstarted\s+my\s+period\b|\bgot\s+my\s+period\b/.test(lower)) return "period_start";
@@ -1354,6 +1365,63 @@ var BUILTIN_SYMPTOMS = [
 var CUSTOM_SYMPTOMS_KEY = "feather_custom_symptoms_v1";
 var DEMO_CUSTOM_SYMPTOMS_KEY = "feather_demo_custom_symptoms_v1";
 var inMemoryCustomSymptoms = /* @__PURE__ */ new Set();
+var SYMPTOM_FILLER_WORDS = /* @__PURE__ */ new Set([
+  "it",
+  "this",
+  "that",
+  "these",
+  "those",
+  "them",
+  "they",
+  "he",
+  "she",
+  "we",
+  "you",
+  "me",
+  "us",
+  "a",
+  "an",
+  "the",
+  "my",
+  "your",
+  "our",
+  "their",
+  "to",
+  "on",
+  "in",
+  "at",
+  "for",
+  "from",
+  "with",
+  "and",
+  "or"
+]);
+var NON_SYMPTOM_DOMAIN_WORDS = /* @__PURE__ */ new Set([
+  "add",
+  "move",
+  "change",
+  "set",
+  "put",
+  "schedule",
+  "book",
+  "create",
+  "plan",
+  "remind",
+  "reminder",
+  "notify",
+  "alert",
+  "calendar",
+  "agenda",
+  "event",
+  "events",
+  "period",
+  "cycle",
+  "log",
+  "entry",
+  "record",
+  "note",
+  "track"
+]);
 function isDemoActive() {
   try {
     return typeof localStorage !== "undefined" && localStorage.getItem("feather_demo_active") === "1";
@@ -1366,22 +1434,23 @@ function getStorageKey() {
 }
 function loadCustomSymptoms() {
   try {
-    if (typeof localStorage === "undefined") return Array.from(inMemoryCustomSymptoms);
+    if (typeof localStorage === "undefined") return Array.from(inMemoryCustomSymptoms).filter(isValidCustomSymptomName);
     const raw = localStorage.getItem(getStorageKey());
-    if (!raw) return Array.from(inMemoryCustomSymptoms);
+    if (!raw) return Array.from(inMemoryCustomSymptoms).filter(isValidCustomSymptomName);
     const parsed = JSON.parse(raw);
-    const list = Array.isArray(parsed) ? parsed : [];
+    const list = Array.isArray(parsed) ? parsed.filter((s) => typeof s === "string" && isValidCustomSymptomName(s)) : [];
     list.forEach((s) => inMemoryCustomSymptoms.add(s));
     return list;
   } catch {
-    return Array.from(inMemoryCustomSymptoms);
+    return Array.from(inMemoryCustomSymptoms).filter(isValidCustomSymptomName);
   }
 }
 function saveCustomSymptoms(symptoms) {
-  symptoms.forEach((s) => inMemoryCustomSymptoms.add(s));
+  const valid = symptoms.filter(isValidCustomSymptomName);
+  valid.forEach((s) => inMemoryCustomSymptoms.add(s));
   try {
     if (typeof localStorage === "undefined") return;
-    localStorage.setItem(getStorageKey(), JSON.stringify(symptoms));
+    localStorage.setItem(getStorageKey(), JSON.stringify(valid));
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("feather_custom_symptoms_changed"));
     }
@@ -1398,6 +1467,14 @@ function normalizeSymptomName(name) {
   cleaned = cleaned.replace(/\b(on|in|around|at)\s+(?:the|my)\s+/g, "$1 ");
   return cleaned.replace(/\s+/g, " ").trim();
 }
+function isValidCustomSymptomName(name) {
+  const norm = normalizeSymptomName(name);
+  if (!norm || norm.length > 64) return false;
+  const words = norm.split(/\s+/).filter(Boolean);
+  if (!words.length || words.length > 8) return false;
+  if (words.some((word) => NON_SYMPTOM_DOMAIN_WORDS.has(word))) return false;
+  return words.some((word) => !SYMPTOM_FILLER_WORDS.has(word) && /[a-z\p{L}]/iu.test(word));
+}
 function registerOrFindSymptom(candidate) {
   const norm = normalizeSymptomName(candidate);
   if (!norm) return candidate;
@@ -1409,6 +1486,10 @@ function registerOrFindSymptom(candidate) {
     if (b === "bloating" && (norm === "bloated" || norm === "bloat")) return "bloating";
     if (b === "fatigue" && (norm === "tired" || norm === "exhausted" || norm === "low energy")) return "fatigue";
     if (b === "nausea" && (norm === "nauseous" || norm === "sick to stomach")) return "nausea";
+  }
+  if (!isValidCustomSymptomName(norm)) {
+    console.info("[symptom-validation] dropped a non-symptom label");
+    return "";
   }
   const customs = loadCustomSymptoms();
   for (const c of customs) {
@@ -1757,7 +1838,7 @@ function applySlipCorrections(current, correctionText, today) {
         changes.push(`Removed symptom: ${oldSym}`);
       }
       const reg = registerOrFindSymptom(newSym);
-      if (!updated.symptoms.includes(reg)) {
+      if (reg && !updated.symptoms.includes(reg)) {
         updated.symptoms.push(reg);
         changes.push(`Added symptom: ${reg}`);
       }
@@ -3950,10 +4031,29 @@ function previewMessage(result) {
   const message = result.message.replace(/[^.!?]+[.!?]?/g, (clause) => /\b(?:no|not|nothing|never|without|until|couldn't|can't)\b/i.test(clause) ? clause : clause.replace(/\b(?:logged|saved|added|moved|updated)\b/gi, "Prepared"));
   return message.includes("nothing has been saved yet") ? message : message + " Review and confirm below; nothing has been saved yet.";
 }
+function enforceRouterDecision(text, modelResult, context = {}, history = []) {
+  const intent = classifyIntent(text);
+  if (intent === "plan_event") {
+    const local = parseLocally(text, context.currentDate || todayLocal(), { ...context, conversationHistory: history });
+    if (local.plannedEvents?.length) return { ...local, message: previewMessage(local), mode: "offline", usedLiveModel: false };
+    const question = "I couldn't confidently resolve that calendar event. What activity and date should I use?";
+    return { ...local, message: question, entry: null, entries: [], plannedEvents: [], needsClarification: true, clarificationQuestion: question, mode: "offline", usedLiveModel: false };
+  }
+  if (["period_start", "period_end", "daily_log"].includes(intent) && !splitLogAndQuestion(text) && !splitReminderRequest(text) && modelResult.plannedEvents?.length) {
+    const local = parseLocally(text, context.currentDate || todayLocal(), { ...context, conversationHistory: history });
+    const localEntries = local.entries?.length ? local.entries : local.entry ? [local.entry] : [];
+    if (localEntries.length) return { ...local, message: previewMessage({ ...local, plannedEvents: [] }), plannedEvents: [], mode: "offline", usedLiveModel: false };
+    const question = "What would you like to log, and for which date?";
+    return { ...modelResult, message: question, entry: null, entries: [], plannedEvents: [], needsClarification: true, clarificationQuestion: question };
+  }
+  return modelResult;
+}
 async function runLavenderAgent(userPrompt, context = {}, conversationHistory = []) {
   const decision = resolveAuthoritativeDecision(userPrompt, context, conversationHistory);
   if (decision) return decision;
   const result = await runModelAgent(userPrompt, context, conversationHistory);
+  const routedResult = enforceRouterDecision(userPrompt, result, context, conversationHistory);
+  if (routedResult !== result) return routedResult;
   if (isQuestionOrInquiry(userPrompt) && !splitLogAndQuestion(userPrompt) && (result.entry || result.entries?.length)) {
     return { message: wellbeingAnswer(userPrompt) || "I haven\u2019t recorded anything. Could you clarify what you would like to know?", entry: null, entries: [], plannedEvents: [], needsClarification: true, clarificationQuestion: "What would you like to know?", activityTrail: result.activityTrail, toolCalls: result.toolCalls };
   }
@@ -4501,7 +4601,7 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
                 date: sourceEntry.date,
                 endDate: sourceEntry.endDate || null,
                 flow: sourceEntry.flow || null,
-                symptoms: sourceEntry.symptoms.map((symptom) => registerOrFindSymptom(symptom)),
+                symptoms: sourceEntry.symptoms.map((symptom) => registerOrFindSymptom(symptom)).filter(Boolean),
                 mood: sourceEntry.mood || null,
                 energy: sourceEntry.energy ?? null,
                 sleep: sourceEntry.sleep ?? null,
@@ -4640,7 +4740,7 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
             date: cargs.date || today,
             endDate: cargs.endDate || null,
             flow: cargs.flow || null,
-            symptoms: (cargs.symptoms || []).map((st) => registerOrFindSymptom(st)),
+            symptoms: (cargs.symptoms || []).map((st) => registerOrFindSymptom(st)).filter(Boolean),
             mood: cargs.mood || null,
             energy: cargs.energy ?? null,
             sleep: cargs.sleep ?? null,
@@ -4818,7 +4918,7 @@ function extractWithLexicon(text) {
   const customList = loadCustomSymptoms();
   for (const c of customList) {
     const idx = phraseIndex(lower, c);
-    if (idx >= 0 && hasExplicitCustomSymptomContext(lower, c) && !isNegatedAt(lower, idx)) {
+    if (idx >= 0 && isValidCustomSymptomName(c) && hasExplicitCustomSymptomContext(lower, c) && !isNegatedAt(lower, idx)) {
       if (!symptoms.includes(c)) symptoms.push(c);
     }
   }
@@ -4827,14 +4927,14 @@ function extractWithLexicon(text) {
     const bodyPart = achingMatch[1].trim();
     if (bodyPart && !["it", "that", "there", "i", "which", "what"].includes(bodyPart)) {
       const symName = registerOrFindSymptom(`${bodyPart} ${achingMatch[2] === "aching" ? "aching" : achingMatch[2]}`);
-      if (!symptoms.includes(symName)) symptoms.push(symName);
+      if (symName && isValidCustomSymptomName(symName) && !symptoms.includes(symName)) symptoms.push(symName);
     }
   }
   const bodySymptomMatch = lower.match(/\b(itching|iching|rash|pain|ache|cramp|swelling|burning|tingling|stiffness)\s+(?:on|in|around|near|at)\s+(?:the\s+|my\s+)?([a-z]+)\b/i);
   if (bodySymptomMatch && !isNegatedAt(lower, bodySymptomMatch.index)) {
     const rawSym = `${bodySymptomMatch[1]} on ${bodySymptomMatch[2]}`;
     const symName = registerOrFindSymptom(rawSym);
-    if (!symptoms.includes(symName)) symptoms.push(symName);
+    if (symName && isValidCustomSymptomName(symName) && !symptoms.includes(symName)) symptoms.push(symName);
   }
   const commandedSymptom = lower.match(
     /\b(?:log|record|note|track)\s+(?:that\s+|my\s+|a\s+)?([a-z][a-z\s'-]{1,60}?)(?:\s+(?:for|on)\s+)?(?:today|yesterday|tomorrow|\d{4}-\d{2}-\d{2})\b/i
@@ -4842,9 +4942,9 @@ function extractWithLexicon(text) {
   if (commandedSymptom) {
     const candidate = commandedSymptom[1].split(/\s+(?:and\s+)?(?:add|schedule|book|create|plan|put|set\s+up)\b/i)[0].replace(/\b(?:symptom|symptoms|feeling|feelings)\b/gi, " ").replace(/\s+(?:and|to|in|on|for|at|my|the)\s*$/i, "").replace(/\s+/g, " ").trim();
     const reserved = new RegExp("\\b(?:period|flow|bleeding|spotting|calendar|schedule|reminder|add|create|book|plan|" + EVENT_WORDS.join("|") + ")\\b", "i");
-    if (candidate && !reserved.test(candidate) && candidate.split(/\s+/).length <= 6) {
+    if (candidate && !reserved.test(candidate) && candidate.split(/\s+/).length <= 6 && isValidCustomSymptomName(candidate)) {
       const symName = registerOrFindSymptom(candidate);
-      if (!symptoms.includes(symName)) symptoms.push(symName);
+      if (symName && isValidCustomSymptomName(symName) && !symptoms.includes(symName)) symptoms.push(symName);
     }
   }
   let flow = null;
@@ -5905,7 +6005,7 @@ function parseLocallyCore(text, today, context) {
       return resumed;
     }
   }
-  const explicitCalendarPlanRequest = /\b(?:add|schedule|book|create|plan|put\s+down|set\s+up)\b/i.test(text) && /\b(?:exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|meeting|appointment|birthday|anniversary|concert|class|session|lesson|seminar|lecture|rehearsal|workshop|event|yoga|gym|running?|swimming?|workout|practice|training|walking?|cycling|pilates|dancing?|meditation|exercise)\b/i.test(text) && /\b(?:today|tomorrow|yesterday|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|20\d{2}-\d{2}-\d{2})\b/i.test(text);
+  const explicitCalendarPlanRequest = isTimedCalendarCreation(text) || classifyIntent(text) === "plan_event";
   const hasPendingSlip = !explicitCalendarPlanRequest && (!!context.pendingEntry || (context.pendingEntries || []).length > 0);
   const hasPendingEvent = (context.pendingEvents || []).length > 0;
   if (!hasPendingSlip && !hasPendingEvent && !hasAnyLoggingOrPlanningCue(text)) {
@@ -6317,8 +6417,9 @@ function parseLocallyCore(text, today, context) {
       const hasEventNounInClauseOrSentence = /\b(exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|class|session|lesson|seminar|lecture|rehearsal|workshop|birthday|anniversary|deadline|meeting|travel|holiday|plan|planning|shaadi|sangeet|yoga|gym|running?|swimming?|workout|practice|training|walking?|cycling|pilates|dancing?|meditation|exercise)\b/i.test(localSentence);
       const hasCycleOrSymptomInSentence = /\b(period|periods|flow|spotting|bled|bleed|bleeding|menstruat\w*|cramps?|headaches?|nausea|fatigue|bloating|backache|back pain|tender breasts|mood|acne|insomnia|cravings|diarrhea|constipation|dizziness|hot flashes)\b/i.test(localSentence);
       const cleanedCandidate = cleanTitle(clauseBeforeDate);
-      if (!hasEventNounInClauseOrSentence && (cleanedCandidate === "" || hasCycleOrSymptomInSentence || /^(?:to|from|and|on|at|until|till)$/i.test(cleanedCandidate))) continue;
-      if (/\b(period|periods|flow|spotting|bled|bleed|bleeding|menstruat\w*)/i.test(clauseBeforeDate) && !/\b(exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|class|session|lesson|seminar|lecture|rehearsal|workshop|birthday|anniversary|deadline|meeting|travel|holiday|shaadi|sangeet|yoga|gym|running?|swimming?|workout|practice|training|walking?|cycling|pilates|dancing?|meditation|exercise)\b/i.test(clauseBeforeDate)) continue;
+      const genericTimedTitle = isTimedCalendarCreation(localSentence) && cleanedCandidate.split(/\s+/).length > 0;
+      if (!hasEventNounInClauseOrSentence && !genericTimedTitle && (cleanedCandidate === "" || hasCycleOrSymptomInSentence || /^(?:to|from|and|on|at|until|till)$/i.test(cleanedCandidate))) continue;
+      if (/\b(period|periods|flow|spotting|bled|bleed|bleeding|menstruat\w*)/i.test(clauseBeforeDate) && !hasEventNounInClauseOrSentence && !genericTimedTitle) continue;
       const title = sanitizeEventTitle(focusNounTitle(cleanedCandidate || "Event", localSentence));
       if (!resolvedDate || !isValidDateKey(resolvedDate)) {
         planDateInvalid = true;
