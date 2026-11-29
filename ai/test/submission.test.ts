@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { parseLocally, runLavenderAgent } from '../backend/agent';
+import { parseLocally, runLavenderAgent, resolveAuthoritativeDecision, extractWithLexicon } from '../backend/agent';
+import { classifyIntent } from '../backend/intent';
 import { buildOwnEventsAnswer } from '../backend/eventAnswers';
 import { buildOwnDataAnswer } from '../backend/ownDataAnswer';
 import { parseEventTime } from '../backend/eventTime';
+import { recentEventReferences } from '../backend/eventReference';
 import { sendAgentMessage } from '../frontend/aiClient';
 import { buildSelectiveContext } from '../../client/src/lib/selectiveContext';
 import { loadEvents, saveEvents, upsertEvent } from '../../client/src/lib/events';
@@ -62,6 +64,27 @@ assert.match(vague.message, /flight/i);
 assert.ok(vague.needsClarification && !vague.entry);
 assert.equal(parseEventTime('at 12am'), '00:00');
 assert.equal(parseEventTime('at 12pm'), '12:00');
+for (const text of [
+  'yoga class on Dec 5, 7 in the morning, add it',
+  'yoga on the morning of Dec 5 at 7, add it to my calendar',
+]) {
+  assert.equal(classifyIntent(text), 'plan_event', text);
+  const r = resolveAuthoritativeDecision(text, { currentDate: today, pendingEntry: { date: '2026-10-30', flow: 'medium', symptoms: ['fatigue'], mood: null, energy: null, sleep: null, notes: 'stale', isApproximate: false, landmarkName: null, kind: 'daily_log' } });
+  assert.ok(r?.plannedEvents?.length, JSON.stringify(r));
+  assert.equal(r?.plannedEvents?.[0]?.date, '2026-12-05');
+  assert.equal(r?.plannedEvents?.[0]?.time, '07:00');
+  assert.equal(r?.entry, null);
+  assert.equal(r?.entries?.length || 0, 0);
+  assert.deepEqual(extractWithLexicon(text).symptoms, []);
+}
+assert.equal(parseEventTime('7 in the morning'), '07:00');
+assert.equal(parseEventTime('yoga on the morning of Dec 5 at 7'), '07:00');
+assert.deepEqual(extractWithLexicon('my period started today').symptoms, []);
+const recentFlight = recentEventReferences(
+  [{ id: 'y', title: 'yoga class', date: '2026-12-05' }, { id: 'f', title: 'flight', date: '2027-01-16' }],
+  [{ role: 'assistant', content: 'Your flight is on Jan 16.' }],
+);
+assert.deepEqual(recentFlight.map((event: any) => event.id), ['f']);
 console.log('Submission regression checks passed. These are automated, not microphone or browser tests.');
 
 // Exercise the actual BYOK client boundary, with a successful but adversarial

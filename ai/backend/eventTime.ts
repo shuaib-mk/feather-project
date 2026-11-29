@@ -3,6 +3,19 @@ export function parseEventTime(text: string): string | null {
   // A numbered clock plus a day part is explicit time; a day part alone is not.
   text = text.replace(/\b(\d{1,2})(?::([0-5]\d))?\s+(?:in\s+the|at)\s+(morning|afternoon|evening|night)\b/gi,
     (_, hour, minute, part) => `${hour}${minute ? ':' + minute : ''}${part.toLowerCase() === 'morning' || (part.toLowerCase() === 'night' && (Number(hour) < 6 || Number(hour) === 12)) ? 'am' : 'pm'}`);
+  // Also accept a day part that appears before its clock ("morning of Dec 5
+  // at 7"). The clock remains explicit; the day part only supplies am/pm.
+  const dayPart = text.match(/\b(morning|afternoon|evening|night)\b/i)?.[1]?.toLowerCase();
+  if (dayPart) {
+    const bareClocks = [...text.matchAll(/\bat\s+(1[0-2]|0?[1-9])(?::([0-5]\d))?\b/gi)];
+    const bareClock = bareClocks.at(-1);
+    if (bareClock) {
+      const hour = Number(bareClock[1]);
+      const meridiem = dayPart === "morning" || (dayPart === "night" && (hour < 6 || hour === 12)) ? "am" : "pm";
+      const replacement = bareClock[1] + (bareClock[2] ? ":" + bareClock[2] : "") + meridiem;
+      text = text.slice(0, bareClock.index) + text.slice(bareClock.index).replace(bareClock[0], replacement);
+    }
+  }
   const matches = [...text.matchAll(/\b(\d{1,2})(?::([0-5]\d))?\s*(a\.?m\.?|p\.?m\.?)\b|\b([01]?\d|2[0-3]):([0-5]\d)\b/gi)];
   const m = matches.at(-1);
   if (!m) return null;

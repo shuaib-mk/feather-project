@@ -32,7 +32,7 @@ import {
   type LandmarkPacks,
 } from "./dateArithmetic";
 import { MILESTONES_DATA } from "./landmarks";
-import { classifyIntent, isOwnDataQuestion, isQuestionOrInquiry, isOwnEventsQuestion, isSymptomPatternQuestion } from "./intent";
+import { classifyIntent, isOwnDataQuestion, isQuestionOrInquiry, isOwnEventsQuestion, isSymptomPatternQuestion, CALENDAR_ACTIVITY_WORDS, EVENT_WORDS } from "./intent";
 import { en } from "./lexicon/en";
 import { hi } from "./lexicon/hi";
 import { ml } from "./lexicon/ml";
@@ -99,7 +99,7 @@ export function sanitizeEventTitle(raw: string): string {
     "wedding", "exam", "trip", "interview", "party", "flight",
     "vacation", "conference", "presentation", "dinner", "meeting",
     "birthday", "anniversary", "marathon", "race", "appointment",
-    "class", "session", "lesson", "seminar", "shaadi", "sangeet", "event"
+    "class", "session", "lesson", "seminar", "lecture", "rehearsal", "workshop", "shaadi", "sangeet", "event", ...CALENDAR_ACTIVITY_WORDS
   ];
   if (EVENT_NOUNS.includes(lower)) return lower;
   return t;
@@ -301,7 +301,7 @@ const TOOLS = [
             items: {
               type: "string",
             },
-            description: "List of symptoms (e.g. cramps, headache, bloating, fatigue or any custom symptom named by user, e.g. knees aching, back pain).",
+            description: "Only symptoms explicitly stated in this current user message, such as lexicon terms or a clear symptom phrase. Never include commands, pronouns, calendar instructions, or facts from other turns.",
           },
           mood: {
             type: "string",
@@ -488,7 +488,7 @@ CRITICAL NON-NEGOTIABLE SAFETY RULES:
 
 2. PURE LOGGING & PLANNING CAPABILITIES:
    - Voice & Text Logging: Extract date, flow, symptoms, mood, energy (1-5), sleep (hours), and notes. Call tool \`log_entry\`.
-   - Open-Vocabulary Symptoms & Intensity: Built-in symptoms (cramps, headache, bloating, etc.) are suggestions, NOT a whitelist. Whatever symptom the user names (e.g. "my knees were aching", "lower back was killing me", "dizzy all morning") gets logged as a first-class symptom. Capture intensity/severity ("painful cramp", "bad headache", "mild fatigue", "slight spotting") on the entry.
+   - Symptoms must be traceable to an explicit symptom word or symptom phrase in the CURRENT user message. Custom phrases such as "my knees were aching" are valid, but never turn commands, pronouns, calendar instructions, or prior-turn details into symptoms. Capture intensity only when the user states it.
    - Multi-Intent in One Message: Parse ALL parts of a single message and execute ALL required tools in the same turn. If the user asks to log something AND check if an upcoming event (exam, marathon, flight, wedding, etc.) clashes with their cycle AND check calendar events, call \`log_entry\` for the log, \`check_overlap\` for event clash evaluation, and \`manage_calendar_events\` for calendar queries in the same pass. In your response, confirm the logged slip details, provide the cycle overlap evaluation with dates, and answer the calendar/event query clearly. Reply with ONE short confirmation slip listing exactly what was recorded with dates.
    - Natural Conversational Corrections: If the user corrects conversationally ("no, not the 24th, the 22nd", "actually the cramps were yesterday", "delete that headache, it was a migraine"), resolve references from conversation context, call \`update_entry\` to move or patch the entries, and confirm in one concise line.
    - Landmark Recall: If user gives fuzzy dates ("around New Year's", "after International Women's Day", "two days before Onam", "two days before vacation"), call tool \`milestone_lookup\`. For worldwide holidays or life events not in local landmarks (e.g. Eid, Super Bowl, Coachella), call tool \`search_internet_landmark\` to look it up on the live web. If ambiguous, ask a polite, concise clarifying question.
@@ -867,6 +867,29 @@ export function resolveAuthoritativeDecision(text: string, context: AgentContext
     if (own) return { message: own.message, kind: own.kind, entry: null, needsClarification: false, activityTrail: [], toolCalls: [], mode: 'offline', usedLiveModel: false };
   }
   const result = parseLocally(text, context.currentDate || todayLocal(), { ...context, conversationHistory: history.length ? history : context.conversationHistory });
+  // Planning intent is authoritative. If local date/title parsing is uncertain,
+  // fail closed with a calendar clarification instead of allowing the model to
+  // reinterpret the same words as a cycle log.
+  if (classifyIntent(text) === "plan_event") {
+    if (result.plannedEvents?.length) {
+      return { ...result, message: previewMessage(result), mode: "offline", modeReason: "Calendar action resolved on device before model access", usedLiveModel: false };
+    }
+    if (result.entry || result.entries?.length) {
+      return {
+        ...result,
+        message: "I couldn't confidently resolve that calendar event, so nothing was prepared. Which activity and date should I use?",
+        entry: null,
+        entries: [],
+        plannedEvents: [],
+        needsClarification: true,
+        clarificationQuestion: "Which activity and date should I use?",
+        mode: "offline",
+        modeReason: "Calendar intent kept out of the logging path",
+        usedLiveModel: false,
+      };
+    }
+    return { ...result, mode: "offline", modeReason: "Calendar intent resolved or clarified on device; model cannot change its type", usedLiveModel: false };
+  }
   const decisive = result.plannedEvents?.length || (result as any).multiIntent || result.kind === 'own_data_answer' || result.replacesExisting || result.discardedSlip || (result as any).eventDeletion || result.responseType === 'conversation' || wellbeingAnswer(text) || isHesitation(text);
   const correction = classifyMessageIntent(text) === 'correction' || Boolean(context.openQuestion);
   if (!decisive && !(correction && result.needsClarification)) return null;
@@ -1878,6 +1901,14 @@ function isNegatedAt(lower: string, idx: number): boolean {
   return false;
 }
 export interface LexiconExtraction { symptoms: ValidSymptom[]; flow: StructuredEntry["flow"]; mood: string | null; periodStart: boolean; periodEnd: boolean; }
+function hasExplicitCustomSymptomContext(text: string, phrase: string): boolean {
+  const idx = phraseIndex(text, phrase);
+  if (idx < 0) return false;
+  const before = text.slice(Math.max(0, idx - 48), idx);
+  const after = text.slice(idx + phrase.length, idx + phrase.length + 36);
+  return /(?:\bmy|\bi\s+(?:have|had|feel|felt|notice|noticed|experienced|experience)|\bi'm\s+(?:having|feeling|experiencing)|\b(?:with|experiencing|feeling|symptom(?:s)?\s*(?:is|are|include|of))|suffering\s+from)\s+(?:(?:a|an|the|some|this|that)\s+)?$/i.test(before)
+    || /^\s*(?:is|are|was|were)\s+(?:aching|hurting|painful|swollen|stiff|itching|burning|tingling)\b/i.test(after);
+}
 export function extractWithLexicon(text: string): LexiconExtraction {
   const lower = text.toLowerCase();
   const symptoms: ValidSymptom[] = [];
@@ -1906,7 +1937,10 @@ export function extractWithLexicon(text: string): LexiconExtraction {
   const customList = loadCustomSymptoms();
   for (const c of customList) {
     const idx = phraseIndex(lower, c);
-    if (idx >= 0 && !isNegatedAt(lower, idx)) {
+    // A legacy custom symptom can be matched only in an explicit symptom
+    // phrase. This prevents an old model-created label such as "it to my
+    // calendar" from becoming a chip just because those instruction words recur.
+    if (idx >= 0 && hasExplicitCustomSymptomContext(lower, c) && !isNegatedAt(lower, idx)) {
       if (!symptoms.includes(c)) symptoms.push(c);
     }
   }
@@ -1936,11 +1970,12 @@ export function extractWithLexicon(text: string): LexiconExtraction {
     /\b(?:log|record|note|track)\s+(?:that\s+|my\s+|a\s+)?([a-z][a-z\s'-]{1,60}?)(?:\s+(?:for|on)\s+)?(?:today|yesterday|tomorrow|\d{4}-\d{2}-\d{2})\b/i,
   );
   if (commandedSymptom) {
-    const candidate = commandedSymptom[1]
+    const candidate = commandedSymptom[1].split(/\s+(?:and\s+)?(?:add|schedule|book|create|plan|put|set\s+up)\b/i)[0]
       .replace(/\b(?:symptom|symptoms|feeling|feelings)\b/gi, " ")
+      .replace(/\s+(?:and|to|in|on|for|at|my|the)\s*$/i, "")
       .replace(/\s+/g, " ")
       .trim();
-    const reserved = /\b(?:period|flow|bleeding|spotting|event|meeting|appointment|birthday|wedding|exam|trip|interview|party|flight|conference|presentation|dinner|reminder)\b/i;
+    const reserved = new RegExp("\\b(?:period|flow|bleeding|spotting|calendar|schedule|reminder|add|create|book|plan|" + EVENT_WORDS.join("|") + ")\\b", "i");
     if (candidate && !reserved.test(candidate) && candidate.split(/\s+/).length <= 6) {
       const symName = registerOrFindSymptom(candidate);
       if (!symptoms.includes(symName)) symptoms.push(symName);
@@ -3191,7 +3226,7 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
   // An explicit, dated calendar action starts a new event even if an unrelated
   // cycle slip was left open from an earlier turn.
   const explicitCalendarPlanRequest = /\b(?:add|schedule|book|create|plan|put\s+down|set\s+up)\b/i.test(text)
-    && /\b(?:exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|meeting|appointment|birthday|anniversary|concert|class|session|lesson|seminar|event)\b/i.test(text)
+    && /\b(?:exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|meeting|appointment|birthday|anniversary|concert|class|session|lesson|seminar|lecture|rehearsal|workshop|event|yoga|gym|running?|swimming?|workout|practice|training|walking?|cycling|pilates|dancing?|meditation|exercise)\b/i.test(text)
     && /\b(?:today|tomorrow|yesterday|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|20\d{2}-\d{2}-\d{2})\b/i.test(text);
   const hasPendingSlip = !explicitCalendarPlanRequest && (!!context.pendingEntry || (context.pendingEntries || []).length > 0);
   const hasPendingEvent = (context.pendingEvents || []).length > 0;
@@ -3551,7 +3586,7 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
     "wedding", "exam", "trip", "interview", "party", "flight",
     "vacation", "conference", "presentation", "dinner", "meeting",
     "birthday", "anniversary", "marathon", "race", "appointment",
-    "class", "session", "lesson", "seminar", "shaadi", "sangeet"
+    "class", "session", "lesson", "seminar", "lecture", "rehearsal", "workshop", "shaadi", "sangeet", ...CALENDAR_ACTIVITY_WORDS
   ];
   const MONTH_RE = "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec";
   const planDateRe = new RegExp(`\\b(?:\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MONTH_RE})|(?:${MONTH_RE})\\s+\\d{1,2}(?:st|nd|rd|th)?)(?:,?\\s+\\d{4})?\\b|\\b\\d{4}-\\d{2}-\\d{2}\\b`, "gi");
@@ -3565,6 +3600,9 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
       let t = seg.split(/[.!?\n;]+/).pop() || seg;
       t = t.split(/,|\band\b/i).pop() || t;
       t = t.replace(/[,";]+\s*$/g, "").trim();
+      // A day-part can describe the date phrase ("yoga on the morning of
+      // Dec 5") rather than being part of the event title.
+      t = t.replace(/\s+(?:(?:on|in)\s+)?(?:the\s+)?(?:morning|afternoon|evening|night)\s+of\s*$/i, "").trim();
       t = t.replace(/^[\s,.;:!?\-&]+/, "").trim();
       t = t.replace(/^\s*(?:and|&|also|plus|then)\s+/i, "");
       let prevLead = "";
@@ -3656,11 +3694,11 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
       const localSentence = text.slice(sentenceStart, sentenceEnd);
       const clauseBeforeDate = text.slice(Math.max(prevEnd, sentenceStart), m.index);
       prevEnd = m.index + rawDate.length;
-      const hasEventNounInClauseOrSentence = /\b(exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|class|session|lesson|seminar|birthday|anniversary|deadline|meeting|travel|holiday|plan|planning|shaadi|sangeet)\b/i.test(localSentence);
+      const hasEventNounInClauseOrSentence = /\b(exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|class|session|lesson|seminar|lecture|rehearsal|workshop|birthday|anniversary|deadline|meeting|travel|holiday|plan|planning|shaadi|sangeet|yoga|gym|running?|swimming?|workout|practice|training|walking?|cycling|pilates|dancing?|meditation|exercise)\b/i.test(localSentence);
       const hasCycleOrSymptomInSentence = /\b(period|periods|flow|spotting|bled|bleed|bleeding|menstruat\w*|cramps?|headaches?|nausea|fatigue|bloating|backache|back pain|tender breasts|mood|acne|insomnia|cravings|diarrhea|constipation|dizziness|hot flashes)\b/i.test(localSentence);
       const cleanedCandidate = cleanTitle(clauseBeforeDate);
       if (!hasEventNounInClauseOrSentence && (cleanedCandidate === "" || hasCycleOrSymptomInSentence || /^(?:to|from|and|on|at|until|till)$/i.test(cleanedCandidate))) continue;
-      if (/\b(period|periods|flow|spotting|bled|bleed|bleeding|menstruat\w*)/i.test(clauseBeforeDate) && !/\b(exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|class|session|lesson|seminar|birthday|anniversary|deadline|meeting|travel|holiday|shaadi|sangeet)\b/i.test(clauseBeforeDate)) continue;
+      if (/\b(period|periods|flow|spotting|bled|bleed|bleeding|menstruat\w*)/i.test(clauseBeforeDate) && !/\b(exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|class|session|lesson|seminar|lecture|rehearsal|workshop|birthday|anniversary|deadline|meeting|travel|holiday|shaadi|sangeet|yoga|gym|running?|swimming?|workout|practice|training|walking?|cycling|pilates|dancing?|meditation|exercise)\b/i.test(clauseBeforeDate)) continue;
       const title = sanitizeEventTitle(focusNounTitle(cleanedCandidate || "Event", localSentence));
       if (!resolvedDate || !isValidDateKey(resolvedDate)) { planDateInvalid = true; continue; }
       const trailingRange = text.slice(m.index + rawDate.length).match(/^\s*(?:to|till|through|until)\s+((?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?))/i);

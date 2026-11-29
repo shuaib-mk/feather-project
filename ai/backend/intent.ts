@@ -43,7 +43,8 @@ const TEMPORAL_REFERENCE_RE = new RegExp(
 const OWN_EVENTS_LOG_CUE_RE =
   /\bperiods?\s+(?:started|ended|began|came|stopped|finished)\b|\b(?:flow|cramps?|headaches?|nausea|fatigue|bloating|spotting|bleeding|back\s+pain|mood|tender|acne|cravings|insomnia)\b|\benergy\s*(?:is|level|:)?\s*[1-5]\b|\b(?:slept|sleep)\b/i;
 
-const EVENT_WORDS = ["exam", "wedding", "trip", "interview", "party", "flight", "vacation", "marathon", "race", "conference", "presentation", "holiday", "travel", "plan", "planning", "dinner", "meeting", "appointment", "birthday", "anniversary", "concert", "class", "session", "lesson", "seminar", "dentist", "event", "events"];
+export const CALENDAR_ACTIVITY_WORDS = ["yoga", "gym", "run", "running", "swim", "swimming", "workout", "practice", "training", "walk", "walking", "cycling", "pilates", "dance", "dancing", "meditation", "exercise"] as const;
+export const EVENT_WORDS = ["exam", "wedding", "trip", "interview", "party", "flight", "vacation", "marathon", "race", "conference", "presentation", "holiday", "travel", "plan", "planning", "dinner", "meeting", "appointment", "birthday", "anniversary", "concert", "class", "session", "lesson", "seminar", "lecture", "rehearsal", "workshop", "dentist", "event", "events", ...CALENDAR_ACTIVITY_WORDS];
 const LOG_WORDS = ["flow", "symptom", "symptoms", "cramps", "cramp", "headache", "backache", "bloating", "fatigue", "tired", "mood", "energy", "slept", "sleep", "spotting", "bleeding", "period", "log", "dizzy", "dizziness", "nausea", "nauseous", "acne", "cravings", "insomnia", "anxious", "anxiety", "tender", "दर्द", "थकान", "सिरदर्द", "ತಲೆನೋವು", "தலைவலி", "തലവേദന"];
 
 export const LAST_CYCLE_PATTERNS = [
@@ -118,6 +119,13 @@ export function isQuestionOrInquiry(text: string): boolean {
   return /^(?:when|what|how|where|why|who|is|are|am\s+i|was|were|do\s+(?:i|you|we)|did\s+(?:i|you|we)|does\s+(?:it|this)|have\s+(?:i|you|we)|has\s+(?:it|this)|had\s+(?:i|you)|can\s+(?:i|you)|could\s+(?:i|you)|will\s+(?:i|you|it|my)|would\s+(?:it|this)|check\s+(?:if|whether|my|calendar|schedule)|see\s+(?:if|whether)|find\s+(?:if|out)|tell\s+me|show|list|explain|look\s+up)\b/i.test(clean);
 }
 
+function isTimedCalendarCreation(text: string): boolean {
+  return EVENT_WORDS.some((word) => new RegExp(`\\b${word}\\b`, "i").test(text))
+    && /\b(?:today|tomorrow|yesterday|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}|20\d{2}-\d{2}-\d{2})\b/i.test(text)
+    && /\b(?:at\s+)?(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)\b|\b(?:at\s+)?(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:at\s+)?(?:1[0-2]|0?[1-9])\s+(?:in\s+the\s+)?(?:morning|afternoon|evening|night)\b|\b(?:morning|afternoon|evening|night)\b[^.?!]{0,50}\bat\s+(?:1[0-2]|0?[1-9])\b/i.test(text)
+    && !/\b(?:period\s+(?:started|began|came)|started\s+my\s+period|got\s+my\s+period)\b/i.test(text);
+}
+
 /** Deterministic intent classifier. Intent first: no loggable content -> no log slip. */
 export function classifyIntent(text: string, hasPendingEntry: boolean = false): Intent {
   const norm = normalizeSpeech(text);
@@ -126,12 +134,19 @@ export function classifyIntent(text: string, hasPendingEntry: boolean = false): 
   if (isOwnDataQuestion(norm)) return "own_data_question";
   if (isOwnEventsQuestion(norm)) return "own_events_question";
   if (
-    (hasPendingEntry && /\b(change|make it|actually|remove|add|instead|no,|correction|update|move|shift|reschedule|push|bring)\b/.test(lower)) ||
+    (hasPendingEntry && !isTimedCalendarCreation(norm) && /\b(change|make it|actually|remove|add|instead|no,|correction|update|move|shift|reschedule|push|bring)\b/.test(lower)) ||
     /\b(move|shift|reschedule|change|update|push|bring)\b/.test(lower)
   ) return "correction";
   if (/\bperiod\s+(is\s+)?late\b|\blate\s+period\b|\bmissed\s+(my\s+)?period\b/.test(lower) && !/started|flow|log/.test(lower)) return "other";
   const hasEvent = EVENT_WORDS.some((w) => new RegExp(`\\b${w}\\b`, "i").test(lower));
   const hasLog = LOG_WORDS.some((w) => lower.includes(w)) || /\benergy\s*[1-5]\b/.test(lower) || checkSevereSymptomEscalation(norm).isSevere;
+  const hasDate = /\b(?:today|tomorrow|yesterday|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|20\d{2}-\d{2}-\d{2})\b/i.test(norm);
+  const hasTime = /\b(?:at\s+)?(?:1[0-2]|0?[1-9])(?::[0-5]\d)?\s*(?:a\.?m\.?|p\.?m\.?)\b|\b(?:at\s+)?(?:[01]?\d|2[0-3]):[0-5]\d\b|\b(?:at\s+)?(?:1[0-2]|0?[1-9])\s+(?:in\s+the\s+)?(?:morning|afternoon|evening|night)\b|\b(?:morning|afternoon|evening|night)\b[^.?!]{0,50}\bat\s+(?:1[0-2]|0?[1-9])\b/i.test(norm);
+  const hasCalendarAction = /\b(?:add|schedule|book|create|plan|put\s+down|set\s+up)\b/i.test(norm);
+  const namesPeriodStart = /\b(?:period\s+(?:started|began|came)|started\s+my\s+period|got\s+my\s+period)\b/i.test(norm);
+  // An explicitly timed, dated activity booking is a calendar action even if
+  // the utterance also contains conversational filler or a symptom-like word.
+  if (hasEvent && hasDate && hasTime && hasCalendarAction && !namesPeriodStart) return "plan_event";
   if (hasEvent && !hasLog) return "plan_event";
   if (/\bperiod\s+(ended|stopped|finished)\b|\bflow\s+stopped\b/.test(lower)) return "period_end";
   if (/\bperiod\s+(started|began|came)\b|\bstarted\s+my\s+period\b|\bgot\s+my\s+period\b/.test(lower)) return "period_start";

@@ -126,7 +126,7 @@ export function buildSelectiveContext(options: {
     (previousAssistantMessage && /calendar|event|plan|scheduled|on\s+[A-Z][a-z]{2}\s+\d/i.test(previousAssistantMessage))
   );
   let intent = classifyReasoningIntent(promptText, {
-    hasPendingTarget: Boolean(pendingEntry || pendingEntries?.length || pendingEvents?.length),
+    hasPendingTarget: Boolean(pendingEntry || pendingEntries?.length || pendingEvents?.length || referencedEvents(promptText, allEvents).length),
     hasCalendarContext,
     resolvingEventChoice: continuingEventCorrection,
   }) as MessageIntent;
