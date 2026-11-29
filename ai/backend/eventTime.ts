@@ -1,5 +1,8 @@
 /** Local wall-clock time; never infer a clock time from a day part. */
 export function parseEventTime(text: string): string | null {
+  // A numbered clock plus a day part is explicit time; a day part alone is not.
+  text = text.replace(/\b(\d{1,2})(?::([0-5]\d))?\s+(?:in\s+the|at)\s+(morning|afternoon|evening|night)\b/gi,
+    (_, hour, minute, part) => `${hour}${minute ? ':' + minute : ''}${part.toLowerCase() === 'morning' || (part.toLowerCase() === 'night' && (Number(hour) < 6 || Number(hour) === 12)) ? 'am' : 'pm'}`);
   const matches = [...text.matchAll(/\b(\d{1,2})(?::([0-5]\d))?\s*(a\.?m\.?|p\.?m\.?)\b|\b([01]?\d|2[0-3]):([0-5]\d)\b/gi)];
   const m = matches.at(-1);
   if (!m) return null;

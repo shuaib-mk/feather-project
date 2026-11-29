@@ -7,6 +7,7 @@
 
 import { getConfig } from "./config";
 import { parseEventTime, displayEventTime } from "./eventTime";
+import { referencedEvents, recentEventReferences } from './eventReference';
 import { wellbeingAnswer } from "./wellbeing";
 import { checkMedicalAdviceGuardrail, MEDICAL_REFUSAL_MESSAGE, checkSevereSymptomEscalation, SEVERE_SYMPTOM_ESCALATION_MESSAGE, getGuardrailResponseMessage, checkModelOutputGuard, REDIRECT_MESSAGES, checkFallSevereInput, SEVERE_FALL_CARE_MESSAGE } from "./guardrail";
 import { buildOwnDataAnswer, OVERLAP_DISCLAIMER_TEXT } from "./ownDataAnswer";
@@ -62,6 +63,7 @@ export type ValidSymptom = (typeof VALID_SYMPTOMS)[number] | string;
 export function sanitizeEventTitle(raw: string): string {
   if (!raw) return "event";
   let t = normalizeSpeech(raw).trim();
+  t = t.replace(/\s+on\s+(?:my|the|our)\s+(?:calendar|agenda|schedule)\b/gi, '').trim();
   // Strip leading commands and subject phrases (supports chained phrases e.g. "please remember to log an exam")
   let prev = "";
   while (prev !== t) {
@@ -476,11 +478,12 @@ You help women log their cycle, recall past periods relative to universal calend
 You support natural conversational speech in any language with seamless multilingual recognition.
 
 CRITICAL NON-NEGOTIABLE SAFETY RULES:
-1. STRICT MEDICAL & HEALTH REFUSAL:
+1. HEALTH INFORMATION BOUNDARY:
+   - General period-health education and self-care (including activity, swimming and comfort measures) are allowed. Answer briefly, advise medical care for severe or worsening symptoms, and never create a log preview for a question.
    - NEVER give medical advice, interpret symptoms, diagnose conditions, recommend medication or dosages, or provide fertility, contraception, or pregnancy-risk guidance.
    - You MUST NEVER use words like "safe", "guaranteed", "clear window", or anything implying pregnancy or fertility safety.
    - NEVER state whether a cycle length, period length, flow or symptom is normal, healthy or abnormal. NEVER give ovulation or fertile-window information. For such questions reply only with: "I can't help with that, but I can log how you feel or show your logged cycles."
-   - If the user asks ANY question seeking medical diagnosis, symptom interpretation, medication, treatment, or pregnancy risk, you MUST refuse immediately with this exact fixed message and nothing else:
+   - Refuse ONLY requests for diagnosis, personal symptom interpretation, medication/dosage, fertility, contraception or pregnancy-risk guidance with this exact message:
      "I can only help with logging and planning. For health questions, please talk to a doctor."
 
 2. PURE LOGGING & PLANNING CAPABILITIES:
@@ -2381,8 +2384,8 @@ export function splitLogAndQuestion(text: string): { logPart: string; questionPa
   const q: string[] = [], l: string[] = [];
   for (const p of pieces) {
     const question = p.replace(/^(?:tell|let|show)\s+me\s+(?:know\s+)?/i, "").replace(/^(what|when|where)\s+I\s+/i, '$1 do I ');
-    const asks = isOwnDataQuestion(question) || isOwnEventsQuestion(question) || (p.endsWith("?") && isQuestionOrInquiry(p));
-    if (asks) q.push(question); else l.push(p);
+    const asks = isOwnDataQuestion(question) || isOwnEventsQuestion(question) || isOwnDataQuestion(p) || isOwnEventsQuestion(p) || (p.endsWith("?") && isQuestionOrInquiry(p));
+    if (asks) q.push(isOwnDataQuestion(question) || isOwnEventsQuestion(question) ? question : p); else l.push(p);
   }
   if (!q.length || !l.length) return null;
   const logPart = l.join(". ");
@@ -3258,13 +3261,8 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
     all.findIndex(other => event.id ? other.id === event.id : other.title === event.title && other.date === event.date) === i);
 
   if (hasEventCorrectionCue && !context.pendingEntry && pendingEventPool.length > 0) {
-    const normalizedCorrection = normalizeSpeech(text).toLowerCase();
-    const titleHits = pendingEventPool.filter((event) => {
-      const words = String(event.title || "").toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2);
-      return words.length > 0 && words.some((word) => new RegExp(`\\b${word}\\b`, "i").test(normalizedCorrection));
-    });
-    const lastAssistant = context.previousAssistantMessage || [...(context.conversationHistory || [])].reverse().find((m) => m?.role === "assistant")?.content || "";
-    const historyHits = pendingEventPool.filter((event) => String(lastAssistant).toLowerCase().includes(String(event.title || "").toLowerCase()));
+    const titleHits = referencedEvents(normalizeSpeech(text), pendingEventPool);
+    const historyHits = recentEventReferences(pendingEventPool, context.conversationHistory || [], context.previousAssistantMessage);
     const candidates = titleHits.length > 0 ? titleHits : historyHits.length > 0 ? historyHits : context.pendingEvents?.length ? context.pendingEvents : pendingEventPool;
 
     if (candidates.length !== 1) {

@@ -544,6 +544,7 @@ const conversationHistory = thread.conversationHistory;
         today: todayStr(),
         openQuestion: thread.openQuestion ?? null,
         previousAssistantMessage: agentMessage || null,
+        conversationHistory: requestHistory,
       });
 
       const fullContext = {
@@ -560,7 +561,7 @@ const conversationHistory = thread.conversationHistory;
         matchedEvents: (() => {
           try {
             if (localStorage.getItem("feather_allow_matched_events") !== "true") return [];
-            return fuzzyMatchEvents(promptText, loadEvents()).map((e) => ({ title: e.title, date: e.date }));
+            return fuzzyMatchEvents(promptText, loadEvents()).map((e) => ({ title: e.title, date: e.date, time: e.time }));
           } catch {
             return [];
           }

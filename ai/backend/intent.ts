@@ -102,7 +102,7 @@ const OWN_DATA_PATTERNS = [
 export function isHistoryWindowQuestion(text: string): boolean {
   const t = normalizeSpeech(text).trim();
   if (/\b(?:how\s+(?:was|were|did)|what\s+(?:was|were))\b/i.test(t) && /\b(?:feel|feeling|felt|mood|energy|symptoms?)\b/i.test(t) && /\b(?:yesterday|today|week|month|days?)\b/i.test(t)) return true;
-  return /\b(?:what|which|show|list|tell)\b[^?.!]*\b(?:log|logged|record|recorded|entry|entries|history)\b/i.test(t) &&
+  return /\b(?:what|which|show|list|tell)\b[^?.!]*\b(?:logs?|logged|records?|recorded|entry|entries|history)\b/i.test(t) &&
     /\b(?:week|month|days?|today|yesterday|january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(t);
 }
 export function isOwnDataQuestion(text: string): boolean {
@@ -152,8 +152,10 @@ export function classifyReasoningIntent(
 ): ReasoningIntent {
   const normalized = normalizeSpeech(text).trim();
   if (!normalized) return "general_chat";
+  if (isHistoryWindowQuestion(normalized) && !/\b(?:and|also|then)\b/i.test(normalized)) return 'history_question';
 
-  if (context.resolvingEventChoice) return "correction";
+  // A new read must not inherit an unanswered editing question's data slice.
+  if (context.resolvingEventChoice && !isQuestionOrInquiry(normalized) && !/\b(?:log|record|add|create|schedule|book|tell|show)\b/i.test(normalized)) return "correction";
   // A conversational discourse marker ("no", "actually", "wait") can open a
   // real correction. When an editable target exists, domain meaning outranks
   // the social surface form so the target slice is still fetched and budgeted.
@@ -186,6 +188,7 @@ export function classifyReasoningIntent(
     return intent === "period_start" || intent === "period_end" || intent === "daily_log" || intent === "plan_event";
   });
 
+  if (asksHistoryWindow && !hasMultipleSpeechActs) return "history_question";
   if (hasCorrection && context.hasPendingTarget) return "correction";
   if (hasMultipleSpeechActs) return "multi_intent";
   if (hasCorrection) return "correction";
@@ -295,7 +298,7 @@ export function isOwnEventsQuestion(text: string, hasCalendarContext: boolean = 
   // General temporal inquiry: a genuine question plus a concrete date/window
   // is a read, regardless of which verb the speaker uses ("lands", "fits",
   // "falls", etc.). Logging cues and imperative creation were excluded above.
-  if (hasQuestionFraming && TEMPORAL_REFERENCE_RE.test(norm)) return true;
+  if (hasQuestionFraming && (TEMPORAL_REFERENCE_RE.test(norm) || /\b(?:today|tomorrow|yesterday|tonight)\b/i.test(norm) || new RegExp(`\\b(?:${OWN_EVENTS_MONTH_SRC})\\b`, 'i').test(norm))) return true;
 
   // General questions asking about schedule, calendar, or upcoming plans
   if (hasQuestionFraming) {

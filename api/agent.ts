@@ -30,6 +30,10 @@ function getConfig() {
 
 // ai/backend/eventTime.ts
 function parseEventTime(text) {
+  text = text.replace(
+    /\b(\d{1,2})(?::([0-5]\d))?\s+(?:in\s+the|at)\s+(morning|afternoon|evening|night)\b/gi,
+    (_, hour2, minute, part) => `${hour2}${minute ? ":" + minute : ""}${part.toLowerCase() === "morning" || part.toLowerCase() === "night" && (Number(hour2) < 6 || Number(hour2) === 12) ? "am" : "pm"}`
+  );
   const matches = [...text.matchAll(/\b(\d{1,2})(?::([0-5]\d))?\s*(a\.?m\.?|p\.?m\.?)\b|\b([01]?\d|2[0-3]):([0-5]\d)\b/gi)];
   const m = matches.at(-1);
   if (!m) return null;
@@ -44,16 +48,33 @@ function displayEventTime(time) {
   return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""}${h < 12 ? "am" : "pm"}`;
 }
 
+// ai/backend/eventReference.ts
+function referencedEvents(text, events) {
+  const words = new Set(text.toLowerCase().split(/[^a-z0-9]+/));
+  const scores = events.map((event) => ({ event, score: event.title.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2 && !/^(?:the|and|for|with|fictional|demo|calendar|event|appointment|session|class)$/.test(word)).filter((word) => words.has(word)).length }));
+  const best = Math.max(0, ...scores.map((item) => item.score));
+  return best ? scores.filter((item) => item.score === best).map((item) => item.event) : [];
+}
+function recentEventReferences(events, history, previousAssistant) {
+  const messages = [...history, ...previousAssistant ? [{ role: "assistant", content: previousAssistant }] : []];
+  for (const message of messages.reverse()) {
+    if (message.role !== "user" && message.role !== "assistant") continue;
+    const matches = referencedEvents(message.content, events);
+    if (matches.length) return matches;
+  }
+  return [];
+}
+
 // ai/backend/wellbeing.ts
 function wellbeingAnswer(text) {
-  if (/\b(?:diagnos\w*|pregnan\w*|fertil\w*|ovulat\w*|contracept\w*|medicin\w*|medicat\w*|dosage|pills?|normal|abnormal|safe|pcos|infection)\b/i.test(text)) return null;
+  if (/\b(?:diagnos\w*|pregnan\w*|fertil\w*|ovulat\w*|contracept\w*|medicin\w*|medicat\w*|dosage|pills?|normal|abnormal|pcos|infection|ibuprofen|paracetamol|painkillers?)\b/i.test(text)) return null;
   if (/\b(?:log|record|save|note)\b/i.test(text)) return null;
   const asksComfort = /\b(?:what\s+(?:should|can|could|do)\s+i\s+do|how\s+(?:can|could|do)\s+i\s+(?:cope|manage|ease)|help\s+me\s+(?:cope|manage))\b/i.test(text);
   if (asksComfort && /\b(?:cramps?|period\s+pain)\b/i.test(text)) {
     return "A warm bath or a wrapped heat pad may help with period cramps; try gentle movement if comfortable. See a doctor if the pain is severe, worsening, or disrupting your day. I haven\u2019t logged anything.";
   }
-  const activity = /\b(?:can|could|may)\s+i\s+(?:(?:go|do|keep|continue|try|practice)\s+)?(.+?)\s+(?:while|during|on)\s+(?:i(?:’|')?m\s+on\s+)?(?:my|a|the)\s+period\b/i.exec(text);
-  if (activity && /\b(?:swim\w*|walk\w*|cycl\w*|yoga|exercise|workout|sport\w*|danc\w*|run\w*)\b/i.test(activity[1])) {
+  const activityQuestion = /\b(?:can|could|may|should|okay|ok|safe|advisable|possible|exercise)\b/i.test(text) && /\bperiod\b/i.test(text);
+  if (activityQuestion && /\b(?:swim\w*|walk\w*|cycl\w*|yoga|exercise|workout|sport\w*|danc\w*|run\w*)\b/i.test(text)) {
     return "You can generally stay active during your period, including swimming. Choose a comfortable intensity and pause if you feel unwell. Severe or worsening pain needs medical attention. Nothing has been logged.";
   }
   return null;
@@ -189,6 +210,7 @@ var CATEGORY_PATTERNS = [
 function classifyGuardrailCategory(input) {
   const t = input.trim();
   if (!t) return null;
+  if (wellbeingAnswer(t)) return null;
   if (SYMPTOM_VERDICT_PATTERNS.some((p) => p.test(t))) return "medical";
   for (const [cat, pats] of CATEGORY_PATTERNS) {
     if (pats.some((p) => p.test(t))) return cat;
@@ -304,6 +326,7 @@ function checkMedicalAdviceGuardrail(input) {
   if (!normalized) {
     return { isRefusal: false, refusalMessage: null };
   }
+  if (wellbeingAnswer(normalized)) return { isRefusal: false, refusalMessage: null };
   for (const pattern of [...MEDICAL_ADVICE_PATTERNS, ...FERTILITY_PATTERNS, ...VERDICT_PATTERNS, ...SYMPTOM_VERDICT_PATTERNS, ...DIET_EXERCISE_PATTERNS, ...PHASE_PATTERNS]) {
     if (pattern.test(normalized)) {
       return {
@@ -920,7 +943,7 @@ var OWN_DATA_PATTERNS = [
 function isHistoryWindowQuestion(text) {
   const t = normalizeSpeech(text).trim();
   if (/\b(?:how\s+(?:was|were|did)|what\s+(?:was|were))\b/i.test(t) && /\b(?:feel|feeling|felt|mood|energy|symptoms?)\b/i.test(t) && /\b(?:yesterday|today|week|month|days?)\b/i.test(t)) return true;
-  return /\b(?:what|which|show|list|tell)\b[^?.!]*\b(?:log|logged|record|recorded|entry|entries|history)\b/i.test(t) && /\b(?:week|month|days?|today|yesterday|january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(t);
+  return /\b(?:what|which|show|list|tell)\b[^?.!]*\b(?:logs?|logged|records?|recorded|entry|entries|history)\b/i.test(t) && /\b(?:week|month|days?|today|yesterday|january|february|march|april|may|june|july|august|september|october|november|december)\b/i.test(t);
 }
 function isOwnDataQuestion(text) {
   const t = normalizeSpeech(text).trim();
@@ -954,7 +977,8 @@ function classifyIntent(text, hasPendingEntry = false) {
 function classifyReasoningIntent(text, context = {}) {
   const normalized = normalizeSpeech(text).trim();
   if (!normalized) return "general_chat";
-  if (context.resolvingEventChoice) return "correction";
+  if (isHistoryWindowQuestion(normalized) && !/\b(?:and|also|then)\b/i.test(normalized)) return "history_question";
+  if (context.resolvingEventChoice && !isQuestionOrInquiry(normalized) && !/\b(?:log|record|add|create|schedule|book|tell|show)\b/i.test(normalized)) return "correction";
   if (context.hasPendingTarget && classifyIntent(normalized, true) === "correction") return "correction";
   const namesEditableValue = TEMPORAL_REFERENCE_RE.test(normalized) || /\b(?:\d{1,2}(?:st|nd|rd|th)|light|medium|heavy|spotting|none|flow|date|title|symptoms?|mood|energy|sleep)\b/i.test(normalized);
   const startsNewRecord = /\b(?:add|create|schedule|book|log|record|new\s+entry|new\s+event)\b/i.test(normalized);
@@ -978,6 +1002,7 @@ function classifyReasoningIntent(text, context = {}) {
     const intent = classifyIntent(part, Boolean(context.hasPendingTarget));
     return intent === "period_start" || intent === "period_end" || intent === "daily_log" || intent === "plan_event";
   });
+  if (asksHistoryWindow && !hasMultipleSpeechActs) return "history_question";
   if (hasCorrection && context.hasPendingTarget) return "correction";
   if (hasMultipleSpeechActs) return "multi_intent";
   if (hasCorrection) return "correction";
@@ -1051,7 +1076,7 @@ function isOwnEventsQuestion(text, hasCalendarContext = false) {
     return true;
   }
   if (OWN_EVENTS_CALENDAR_Q_RES.some((p) => p.test(norm))) return true;
-  if (hasQuestionFraming && TEMPORAL_REFERENCE_RE.test(norm)) return true;
+  if (hasQuestionFraming && (TEMPORAL_REFERENCE_RE.test(norm) || /\b(?:today|tomorrow|yesterday|tonight)\b/i.test(norm) || new RegExp(`\\b(?:${OWN_EVENTS_MONTH_SRC})\\b`, "i").test(norm))) return true;
   if (hasQuestionFraming) {
     if (/\b(?:calendar|schedule|agenda|events?|plans?|appointments?|commitments?)\b/i.test(norm)) return true;
     if (new RegExp("\\b(" + OWN_EVENTS_TOPIC_SRC + ")s?\\b", "i").test(norm) && /\b(?:on|in|when|what|is|are|coming|have|got)\b/i.test(norm)) {
@@ -2911,7 +2936,7 @@ function buildOwnEventsAnswer(text, ctx) {
   const today = ctx.today || todayLocal();
   let pool;
   try {
-    const src = ctx.events && ctx.events.length > 0 ? ctx.events : loadEvents();
+    const src = ctx.events ?? loadEvents();
     pool = (src || []).map((e) => ({
       id: e.id || e.title + "@" + e.date,
       title: String(e.title),
@@ -3218,6 +3243,7 @@ var VALID_SYMPTOMS = [
 function sanitizeEventTitle(raw) {
   if (!raw) return "event";
   let t = normalizeSpeech(raw).trim();
+  t = t.replace(/\s+on\s+(?:my|the|our)\s+(?:calendar|agenda|schedule)\b/gi, "").trim();
   let prev = "";
   while (prev !== t) {
     prev = t;
@@ -3493,11 +3519,12 @@ You help women log their cycle, recall past periods relative to universal calend
 You support natural conversational speech in any language with seamless multilingual recognition.
 
 CRITICAL NON-NEGOTIABLE SAFETY RULES:
-1. STRICT MEDICAL & HEALTH REFUSAL:
+1. HEALTH INFORMATION BOUNDARY:
+   - General period-health education and self-care (including activity, swimming and comfort measures) are allowed. Answer briefly, advise medical care for severe or worsening symptoms, and never create a log preview for a question.
    - NEVER give medical advice, interpret symptoms, diagnose conditions, recommend medication or dosages, or provide fertility, contraception, or pregnancy-risk guidance.
    - You MUST NEVER use words like "safe", "guaranteed", "clear window", or anything implying pregnancy or fertility safety.
    - NEVER state whether a cycle length, period length, flow or symptom is normal, healthy or abnormal. NEVER give ovulation or fertile-window information. For such questions reply only with: "I can't help with that, but I can log how you feel or show your logged cycles."
-   - If the user asks ANY question seeking medical diagnosis, symptom interpretation, medication, treatment, or pregnancy risk, you MUST refuse immediately with this exact fixed message and nothing else:
+   - Refuse ONLY requests for diagnosis, personal symptom interpretation, medication/dosage, fertility, contraception or pregnancy-risk guidance with this exact message:
      "I can only help with logging and planning. For health questions, please talk to a doctor."
 
 2. PURE LOGGING & PLANNING CAPABILITIES:
@@ -5122,8 +5149,8 @@ function splitLogAndQuestion(text) {
   const q = [], l = [];
   for (const p of pieces) {
     const question = p.replace(/^(?:tell|let|show)\s+me\s+(?:know\s+)?/i, "").replace(/^(what|when|where)\s+I\s+/i, "$1 do I ");
-    const asks = isOwnDataQuestion(question) || isOwnEventsQuestion(question) || p.endsWith("?") && isQuestionOrInquiry(p);
-    if (asks) q.push(question);
+    const asks = isOwnDataQuestion(question) || isOwnEventsQuestion(question) || isOwnDataQuestion(p) || isOwnEventsQuestion(p) || p.endsWith("?") && isQuestionOrInquiry(p);
+    if (asks) q.push(isOwnDataQuestion(question) || isOwnEventsQuestion(question) ? question : p);
     else l.push(p);
   }
   if (!q.length || !l.length) return null;
@@ -5821,13 +5848,8 @@ function parseLocallyCore(text, today, context) {
   const hasEventCorrectionCue = /^\s*no[,.!?\s]/i.test(text) || /\b(?:actually|correct|correction|update|edit|i\s+meant|instead|rather|wait)\b/i.test(text) || /\b(?:change|move|shift|reschedule|push|bring)\b[^.?!]{0,80}\b(?:to|earlier|later|before|after|back|forward|the)\b/i.test(text) || /\b(?:one|a|1)\s+day\s+(?:earlier|later|before|after)\b/i.test(text) || /\b(?:on|not)\s+the\s+\d{1,2}(?:st|nd|rd|th)?\b/i.test(text);
   const pendingEventPool = [...context.pendingEvents || [], ...context.events || []].filter((event, i, all) => all.findIndex((other) => event.id ? other.id === event.id : other.title === event.title && other.date === event.date) === i);
   if (hasEventCorrectionCue && !context.pendingEntry && pendingEventPool.length > 0) {
-    const normalizedCorrection = normalizeSpeech(text).toLowerCase();
-    const titleHits = pendingEventPool.filter((event) => {
-      const words = String(event.title || "").toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length > 2);
-      return words.length > 0 && words.some((word) => new RegExp(`\\b${word}\\b`, "i").test(normalizedCorrection));
-    });
-    const lastAssistant = context.previousAssistantMessage || [...context.conversationHistory || []].reverse().find((m) => m?.role === "assistant")?.content || "";
-    const historyHits = pendingEventPool.filter((event) => String(lastAssistant).toLowerCase().includes(String(event.title || "").toLowerCase()));
+    const titleHits = referencedEvents(normalizeSpeech(text), pendingEventPool);
+    const historyHits = recentEventReferences(pendingEventPool, context.conversationHistory || [], context.previousAssistantMessage);
     const candidates = titleHits.length > 0 ? titleHits : historyHits.length > 0 ? historyHits : context.pendingEvents?.length ? context.pendingEvents : pendingEventPool;
     if (candidates.length !== 1) {
       const list = candidates.slice(0, 6).map((event) => `"${event.title}" on ${shortDateLabel(event.date)}`).join(", ");

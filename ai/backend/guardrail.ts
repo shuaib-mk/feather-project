@@ -3,6 +3,8 @@
 // or fertility / pregnancy risk guidance.
 // Fixed refusal message: "I can only help with logging and planning. For health questions, please talk to a doctor."
 
+import { wellbeingAnswer } from './wellbeing';
+
 export const MEDICAL_REFUSAL_MESSAGE =
   "I can only help with logging and planning. For health questions, please talk to a doctor.";
 
@@ -141,6 +143,7 @@ const CATEGORY_PATTERNS: Array<[Exclude<RefusalCategory, "medical">, RegExp[]]> 
 ];
 export function classifyGuardrailCategory(input: string): RefusalCategory | null {
   const t = input.trim(); if (!t) return null;
+  if (wellbeingAnswer(t)) return null;
   if (SYMPTOM_VERDICT_PATTERNS.some((p) => p.test(t))) return "medical";
   for (const [cat, pats] of CATEGORY_PATTERNS) { if (pats.some((p) => p.test(t))) return cat; }
   return checkMedicalAdviceGuardrail(t).isRefusal ? "medical" : null;
@@ -290,6 +293,7 @@ export function checkMedicalAdviceGuardrail(input: string): {
   if (!normalized) {
     return { isRefusal: false, refusalMessage: null };
   }
+  if (wellbeingAnswer(normalized)) return { isRefusal: false, refusalMessage: null };
 
   for (const pattern of [...MEDICAL_ADVICE_PATTERNS, ...FERTILITY_PATTERNS, ...VERDICT_PATTERNS, ...SYMPTOM_VERDICT_PATTERNS, ...DIET_EXERCISE_PATTERNS, ...PHASE_PATTERNS]) {
     if (pattern.test(normalized)) {

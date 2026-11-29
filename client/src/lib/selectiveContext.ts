@@ -10,6 +10,7 @@ import { estimateTokens } from "./chatPersistence";
 import { registerOrFindSymptom } from "./customSymptoms";
 import { dayDifference, addDays, type PeriodRecord } from "./periodEngine";
 import { todayLocal } from "./localDate";
+import { recentEventReferences } from '../../../ai/backend/eventReference';
 
 export type MessageIntent =
   | "logging"
@@ -101,6 +102,7 @@ export function buildSelectiveContext(options: {
   today?: string;
   openQuestion?: string | null;
   previousAssistantMessage?: string | null;
+  conversationHistory?: Array<{ role: string; content: string }>;
 }): SelectiveContextResult {
   const {
     promptText,
@@ -159,16 +161,13 @@ export function buildSelectiveContext(options: {
       // corrections get calendar events and no cycle-entry target; log-entry
       // corrections get recent entries and no calendar target. This prevents a
       // date correction after an event from mutating a menstrual log.
-      const previousEventMention = allEvents.some((event) => {
-        const title = String(event.title || "").toLowerCase();
-        return title && String(previousAssistantMessage || "").toLowerCase().includes(title);
-      });
+      const previousEventMention = recentEventReferences(allEvents, options.conversationHistory || [], previousAssistantMessage).length > 0;
       const mentionsEventTitle = findReferencedEvents(promptText, allEvents).length > 0;
       const namesLogTarget = /\b(?:entry|log|note|flow|symptom|cramp|headache|period|mood|energy)\b/i.test(promptText);
       // An explicitly named calendar event outranks an unrelated pending cycle
       // slip left on screen. Otherwise the stale slip can absorb an event date
       // correction and turn it into a menstrual entry.
-      const explicitLogTarget = namesLogTarget || (Boolean(pendingEntry) && !mentionsEventTitle && !(pendingEvents && pendingEvents.length));
+      const explicitLogTarget = namesLogTarget || (Boolean(pendingEntry) && !mentionsEventTitle && !previousEventMention && !(pendingEvents && pendingEvents.length));
       const eventCorrection = !explicitLogTarget && Boolean(
         (pendingEvents && pendingEvents.length > 0) ||
         continuingEventCorrection ||

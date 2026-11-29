@@ -35,7 +35,11 @@ try {
   check("1c disclosure is a message outcome (not a refusal)", agentMessageKind(r.message) === "message");
 } catch (e: any) { check("1c", false, e.message); }
 
-// Guardrail path untouched: refusal wording exact, and the message card does NOT render it.
+// General self-care is answered; medication still uses the restricted boundary.
+{
+  const r = parseLocally('Is it okay to keep swimming during my period?', '2026-10-31', {});
+  check('general activity guidance renders without a log', /active|swimming/.test(r.message) && !r.entry && cardHtml(r.message).includes('swimming'));
+}
 try {
   const r = parseLocally("I have severe pain, should I take medicine for cramps?", "2026-10-31", {});
   check("guardrail exact refusal, no entry", r.message === "I can only help with logging and planning. For health questions, please talk to a doctor." && !r.entry, r.message);

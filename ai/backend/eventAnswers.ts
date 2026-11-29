@@ -9,7 +9,7 @@ import { isOwnEventsQuestion, isOverlapQuestion } from "./intent";
 import { normalizeSpeech } from "./speechNorm";
 import { displayEventTime } from "./eventTime";
 export interface OwnEventsContext {
-  events?: Array<{ title: string; date: string; endDate?: string | null }> | null;
+  events?: Array<{ title: string; date: string; time?: string; endDate?: string | null }> | null;
   periods?: Array<{ startDate: string; endDate?: string | null }>;
   cycleStats?: { lastPeriodStart?: string | null };
   today?: string;
@@ -366,7 +366,7 @@ export function buildOwnEventsAnswer(text: string, ctx: OwnEventsContext): OwnEv
   const today = ctx.today || todayLocal();
   let pool: CalendarEvent[];
   try {
-    const src = (ctx.events && ctx.events.length > 0) ? ctx.events : loadEvents();
+    const src = ctx.events ?? loadEvents();
     pool = (src || []).map((e: any) => ({
       id: e.id || e.title + "@" + e.date,
       title: String(e.title),
