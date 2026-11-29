@@ -982,8 +982,9 @@ function classifyReasoningIntent(text, context = {}) {
   if (hasMultipleSpeechActs) return "multi_intent";
   if (hasCorrection) return "correction";
   if (asksHistoryWindow) return "history_question";
+  if (asksHistory) return "pattern_question";
   if (asksCalendar) return "date_question";
-  if (asksHistory || asksPersonalDomainQuestion) return "pattern_question";
+  if (asksPersonalDomainQuestion) return "pattern_question";
   if (asksAnything && hasTemporalReference && !hasMedicalQuestion) return "date_question";
   if (!asksAnything && (hasLogAction || hasEventAction || hasTemporalReference)) return "logging";
   if (asksAnything) return "general_chat";
@@ -2455,11 +2456,12 @@ function buildOwnDataAnswer(text, ctx) {
   }
   const g8 = buildGroup8Answer(text, ctx, s);
   if (g8) return { kind: "own_data_answer", message: g8, usedLiveModel: false };
-  if (/\bwhen\s+is\s+my\s+next\s+period\b|\bmy\s+next\s+period\b/i.test(text) && s.lastStart) {
+  if (/\bwhen\s+is\s+my\s+next\s+period\b|\bmy\s+next\s+period\b/i.test(text)) {
     const w = ownPredictedWindow(ctx);
     if (!w) return { kind: "own_data_answer", message: NOT_ENOUGH_DATA_MESSAGE, usedLiveModel: false };
     const confidence = s.completedCycles < 2 ? " This is a low-confidence estimate because there are not enough completed cycles yet." : "";
-    return { kind: "own_data_answer", message: "Your next period estimated window is between " + label(w.earliest) + " and " + label(w.latest) + "." + confidence + " " + OVERLAP_DISCLAIMER_TEXT, usedLiveModel: false };
+    const likely = ctx.cycleStats?.nextPeriodDate;
+    return { kind: "own_data_answer", message: (likely ? "Most likely " + label(likely) + ". " : "") + "Your next period estimated window is between " + label(w.earliest) + " and " + label(w.latest) + "." + confidence + " " + OVERLAP_DISCLAIMER_TEXT, usedLiveModel: false };
   }
   if (s.completedCycles < 2 || s.medianDays == null) {
     return { kind: "own_data_answer", message: NOT_ENOUGH_DATA_MESSAGE, usedLiveModel: false };
@@ -3804,7 +3806,33 @@ async function searchInternetLandmarkOnline(query, year) {
     return { found: false };
   }
 }
+function resolveAuthoritativeDecision(text, context, history = []) {
+  if (!splitLogAndQuestion(text) && !splitReminderRequest(text)) {
+    const own = buildOwnDataAnswer(text, context);
+    if (own) return { message: own.message, kind: own.kind, entry: null, needsClarification: false, activityTrail: [], toolCalls: [], mode: "offline", usedLiveModel: false };
+  }
+  const result = parseLocally(text, context.currentDate || todayLocal(), { ...context, conversationHistory: history.length ? history : context.conversationHistory });
+  const decisive = result.plannedEvents?.length || result.multiIntent || result.kind === "own_data_answer" || result.replacesExisting || result.discardedSlip || result.eventDeletion || result.responseType === "conversation" || wellbeingAnswer(text) || isHesitation(text);
+  const correction = classifyMessageIntent(text) === "correction" || Boolean(context.openQuestion);
+  if (!decisive && !(correction && result.needsClarification)) return null;
+  return { ...result, message: previewMessage(result), mode: "offline", modeReason: "Resolved on device before model access", usedLiveModel: false };
+}
+function previewMessage(result) {
+  if (!result.entry && !result.entries?.length && !result.plannedEvents?.length) return result.message;
+  const message = result.message.replace(/[^.!?]+[.!?]?/g, (clause) => /\b(?:no|not|nothing|never|without|until|couldn't|can't)\b/i.test(clause) ? clause : clause.replace(/\b(?:logged|saved|added|moved|updated)\b/gi, "Prepared"));
+  return message.includes("nothing has been saved yet") ? message : message + " Review and confirm below; nothing has been saved yet.";
+}
 async function runLavenderAgent(userPrompt, context = {}, conversationHistory = []) {
+  const decision = resolveAuthoritativeDecision(userPrompt, context, conversationHistory);
+  if (decision) return decision;
+  const result = await runModelAgent(userPrompt, context, conversationHistory);
+  if (isQuestionOrInquiry(userPrompt) && !splitLogAndQuestion(userPrompt) && (result.entry || result.entries?.length)) {
+    return { message: wellbeingAnswer(userPrompt) || "I haven\u2019t recorded anything. Could you clarify what you would like to know?", entry: null, entries: [], plannedEvents: [], needsClarification: true, clarificationQuestion: "What would you like to know?", activityTrail: result.activityTrail, toolCalls: result.toolCalls };
+  }
+  if (result.plannedEvents?.length) return { message: "I could not resolve that calendar change. Which event and date did you mean?", entry: null, plannedEvents: [], needsClarification: true, clarificationQuestion: "Which event and date did you mean?", activityTrail: result.activityTrail, toolCalls: result.toolCalls };
+  return { ...result, message: previewMessage(result) };
+}
+async function runModelAgent(userPrompt, context = {}, conversationHistory = []) {
   const startTime = Date.now();
   const activityTrail = [];
   const toolCallsRecorded = [];
@@ -5093,8 +5121,9 @@ function splitLogAndQuestion(text) {
   if (pieces.length < 2) return null;
   const q = [], l = [];
   for (const p of pieces) {
-    const asks = isOwnDataQuestion(p) || isOwnEventsQuestion(p) || p.endsWith("?") && isQuestionOrInquiry(p) || /^(?:tell|let|show)\s+me\b/i.test(p) && isOwnDataQuestion(p.replace(/^(?:tell|let|show)\s+me\s+(?:know\s+)?/i, ""));
-    if (asks) q.push(p);
+    const question = p.replace(/^(?:tell|let|show)\s+me\s+(?:know\s+)?/i, "").replace(/^(what|when|where)\s+I\s+/i, "$1 do I ");
+    const asks = isOwnDataQuestion(question) || isOwnEventsQuestion(question) || p.endsWith("?") && isQuestionOrInquiry(p);
+    if (asks) q.push(question);
     else l.push(p);
   }
   if (!q.length || !l.length) return null;
@@ -5114,13 +5143,22 @@ function splitReminderRequest(text) {
   return { supportedPart: supported.join(". "), reminderPart: reminders.join(". ") || text.trim() };
 }
 function withUnsupportedTimeDisclosure(result, text) {
-  const clock = parseEventTime(text);
-  if (clock && result.plannedEvents?.length === 1) {
-    return { ...result, plannedEvents: result.plannedEvents.map((e) => ({ ...e, time: clock })), message: result.message.includes(displayEventTime(clock)) ? result.message : result.message + ` Time: ${displayEventTime(clock)}.` };
+  if (result.plannedEvents?.length) {
+    const clauses = text.split(/;|\band\b|\n/i);
+    const events = result.plannedEvents.map((event) => {
+      const titleWords = event.title.toLowerCase().split(/\W+/).filter((w) => w.length > 2);
+      const scores = clauses.map((clause) => ({ clause, score: titleWords.filter((w) => clause.toLowerCase().includes(w)).length }));
+      const best = Math.max(...scores.map((item) => item.score));
+      const matching = scores.filter((item) => item.score > 0 && item.score === best).map((item) => item.clause);
+      const clock = parseEventTime(matching.length === 1 ? matching[0] : result.plannedEvents.length === 1 ? text : "");
+      return clock ? { ...event, time: clock } : event;
+    });
+    const times = [...new Set(events.map((e) => displayEventTime(e.time)).filter(Boolean))];
+    return { ...result, plannedEvents: events, message: result.message + (times.length && !times.every((t) => result.message.includes(t)) ? ` Time: ${times.join(", ")}.` : "") };
   }
   const time = text.match(CLOCK_TIME_RE)?.[0]?.trim();
   if (!time || !(result.plannedEvents && result.plannedEvents.length) && !result.entry && !(result.entries && result.entries.length)) return result;
-  const disclosure = result.plannedEvents?.length ? ` Feather stores calendar dates but not times yet, so ${time} was not saved.` : " Feather keeps your wording in the note, but does not have a structured time field yet.";
+  const disclosure = " Feather keeps your wording in the note, but does not have a structured time field yet.";
   return { ...result, message: (result.message || "").replace(/\s+$/, "") + disclosure };
 }
 function describeSlipChanges(changes) {
@@ -5781,7 +5819,7 @@ function parseLocallyCore(text, today, context) {
   }
   const isExplicitCorrection = /^\s*no[,.!?\s]/i.test(text) || /\bactually\b/i.test(text) || /\bmake it\b/i.test(text) || /\bchange\s+(?:the\s+)?(?:date|flow|mood|energy|it|to)\b/i.test(text) || /\b(?:add|remove|delete)\b/i.test(text) || /\balso had\b/i.test(text) || /\bset\s+(?:the\s+)?date\b/i.test(text) || /\b(?:none|spotting|light|medium|heavy)\s*,?\s*(?:and\s+)?not\s+(?:none|spotting|light|medium|heavy)\b/i.test(text) || /\bnot\s+(?:none|spotting|light|medium|heavy)\b/i.test(text) || /\bi\s+meant\b/i.test(text) || /\b(?:move|shift|reschedule|push|bring)\b[^.?!]{0,80}\b(?:to|earlier|later|before|after|back|forward)\b/i.test(text) || /\b(?:one|a|1)\s+day\s+(?:earlier|later|before|after)\b/i.test(text) || /\bno\s+wait\b/i.test(text) || /\b(?:wait|instead|rather)\b/i.test(text);
   const hasEventCorrectionCue = /^\s*no[,.!?\s]/i.test(text) || /\b(?:actually|correct|correction|update|edit|i\s+meant|instead|rather|wait)\b/i.test(text) || /\b(?:change|move|shift|reschedule|push|bring)\b[^.?!]{0,80}\b(?:to|earlier|later|before|after|back|forward|the)\b/i.test(text) || /\b(?:one|a|1)\s+day\s+(?:earlier|later|before|after)\b/i.test(text) || /\b(?:on|not)\s+the\s+\d{1,2}(?:st|nd|rd|th)?\b/i.test(text);
-  const pendingEventPool = context.pendingEvents && context.pendingEvents.length > 0 ? context.pendingEvents : context.events || [];
+  const pendingEventPool = [...context.pendingEvents || [], ...context.events || []].filter((event, i, all) => all.findIndex((other) => event.id ? other.id === event.id : other.title === event.title && other.date === event.date) === i);
   if (hasEventCorrectionCue && !context.pendingEntry && pendingEventPool.length > 0) {
     const normalizedCorrection = normalizeSpeech(text).toLowerCase();
     const titleHits = pendingEventPool.filter((event) => {
@@ -5790,7 +5828,7 @@ function parseLocallyCore(text, today, context) {
     });
     const lastAssistant = context.previousAssistantMessage || [...context.conversationHistory || []].reverse().find((m) => m?.role === "assistant")?.content || "";
     const historyHits = pendingEventPool.filter((event) => String(lastAssistant).toLowerCase().includes(String(event.title || "").toLowerCase()));
-    const candidates = titleHits.length > 0 ? titleHits : historyHits.length > 0 ? historyHits : pendingEventPool;
+    const candidates = titleHits.length > 0 ? titleHits : historyHits.length > 0 ? historyHits : context.pendingEvents?.length ? context.pendingEvents : pendingEventPool;
     if (candidates.length !== 1) {
       const list = candidates.slice(0, 6).map((event) => `"${event.title}" on ${shortDateLabel(event.date)}`).join(", ");
       const q = `Which event should I change? ${list}.`;

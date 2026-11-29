@@ -1,5 +1,5 @@
 /** Q2: live path honesty. */
-import { parseLocally, runLavenderAgent } from "../backend/agent";
+import { parseLocally, runModelAgent as runLavenderAgent } from "../backend/agent";
 import { REDIRECT_MESSAGES, MEDICAL_REFUSAL_MESSAGE } from "../backend/guardrail";
 
 let passed = 0, failed = 0;

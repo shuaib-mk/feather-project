@@ -3,6 +3,9 @@ import { parseLocally, runLavenderAgent } from '../backend/agent';
 import { buildOwnEventsAnswer } from '../backend/eventAnswers';
 import { buildOwnDataAnswer } from '../backend/ownDataAnswer';
 import { parseEventTime } from '../backend/eventTime';
+import { sendAgentMessage } from '../frontend/aiClient';
+import { buildSelectiveContext } from '../../client/src/lib/selectiveContext';
+import { loadEvents, saveEvents, upsertEvent } from '../../client/src/lib/events';
 const today = '2026-11-29';
 const events = [
   { id: 'd', title: 'dentist appointment', date: '2026-12-10', time: '15:00' },
@@ -60,3 +63,48 @@ assert.ok(vague.needsClarification && !vague.entry);
 assert.equal(parseEventTime('at 12am'), '00:00');
 assert.equal(parseEventTime('at 12pm'), '12:00');
 console.log('Submission regression checks passed. These are automated, not microphone or browser tests.');
+
+// Exercise the actual BYOK client boundary, with a successful but adversarial
+// provider response available. It must never be consulted for domain decisions.
+const originalFetch = globalThis.fetch;
+let providerCalls = 0;
+globalThis.fetch = (async () => { providerCalls++; return new Response(JSON.stringify({ message: 'Saved a wrong date', plannedEvents: [{ title: 'wrong', date: '2020-01-01' }] }), { status: 200 }); }) as any;
+try {
+  for (const text of ['Record a workshop on April 9 at 2pm', 'Move my Jan 15 flight to Jan 16', 'Change yoga to 8am', 'Can I go swimming while on my period?', 'My cramps hurt, what can I do?', 'log a headache and tell me what I have tomorrow', 'heyyy', 'heyyy', 'heyyy']) {
+    const r = await sendAgentMessage(text, { currentDate: today, events, customApiKey: 'transport-test-only' });
+    assert.ok(r.message.trim());
+    assert.equal(providerCalls, 0, `Model was allowed to decide: ${text}`);
+    assert.ok(!r.plannedEvents?.some(e => e.date === '2020-01-01'));
+  }
+  const selected = buildSelectiveContext({ promptText: 'What did I log last week?', today, allLogs: [{ logDate: today, symptoms: ['headache'] }], allPeriods: [], allEvents: events, previousAssistantMessage: 'Your flight is on Jan 16.' });
+  const r = await sendAgentMessage('What did I log last week?', { ...selected.context, customApiKey: 'transport-test-only' });
+  assert.match(r.message, /headache/);
+  const prediction = await sendAgentMessage('When is my next period?', { currentDate: today, cycleStats: { nextPeriodEarliest: '2026-12-25', nextPeriodLatest: '2027-01-02' }, customApiKey: 'transport-test-only' });
+  assert.match(prediction.message, /Dec 25/);
+  assert.match(prediction.message, /Jan 2/);
+  const forecastContext = buildSelectiveContext({ promptText: 'When is my next period?', today, allLogs: [], allPeriods: [{ startDate: today }], allEvents: events, cycleStats: { avgCycleLength: 30, avgPeriodLength: 5, lastPeriodStart: today, earliestNextDate: '2026-12-25', latestNextDate: '2027-01-02', nextPeriodDate: '2026-12-29' } });
+  const forecast = await sendAgentMessage('When is my next period?', { ...forecastContext.context, customApiKey: 'transport-test-only' });
+  assert.match(forecast.message, /Dec 29/);
+  assert.match(forecast.message, /Dec 25/);
+  assert.match(forecast.message, /Jan 2/);
+  assert.equal(providerCalls, 0);
+  const topic = await sendAgentMessage('Move that one to the morning', { currentDate: today, events, pendingEvents: [events[1]], previousAssistantMessage: 'Your flight is on Jan 15 at 6am.', customApiKey: 'transport-test-only' });
+  assert.match(topic.message, /flight/);
+  assert.doesNotMatch(topic.message, /yoga/);
+  const map = new Map<string, string>();
+  const previousStorage = (globalThis as any).localStorage;
+  (globalThis as any).localStorage = { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => map.set(k, v), removeItem: (k: string) => map.delete(k) };
+  try {
+    saveEvents(events.map(e => ({ ...e, source: 'voice' as const })));
+    const moved = await sendAgentMessage('Move my Jan 15 flight to Jan 16', { currentDate: today, events: loadEvents(), customApiKey: 'transport-test-only' });
+    assert.equal(loadEvents().find(e => e.id === 'f')?.date, '2027-01-15', 'Preview wrote before confirmation');
+    upsertEvent({ ...moved.plannedEvents![0], source: 'voice' });
+    assert.equal(loadEvents().filter(e => e.title === 'flight').length, 1);
+    assert.equal(loadEvents().find(e => e.id === 'f')?.date, '2027-01-16');
+    const timed = await sendAgentMessage('Change yoga to 8am', { currentDate: today, events: loadEvents(), customApiKey: 'transport-test-only' });
+    upsertEvent({ ...timed.plannedEvents![0], source: 'voice' });
+    assert.equal(loadEvents().filter(e => e.title === 'yoga class').length, 1);
+    assert.equal(loadEvents().find(e => e.id === 'y')?.time, '08:00');
+  } finally { (globalThis as any).localStorage = previousStorage; }
+  console.log('BYOK decision-boundary checks passed without a provider call. This is not a real Groq verification.');
+} finally { globalThis.fetch = originalFetch; }

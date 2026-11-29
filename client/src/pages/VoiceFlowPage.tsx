@@ -9,7 +9,7 @@ import { UserBubble, FeatherTurn, FeatherBubble, SystemBubble } from "../compone
 import { appendTurn, makeTurnId, resolveShownMessage, shouldArchiveTurn, nextPendingSlip } from "../lib/conversation";
 import { useAudioRecorder } from "../../../ai/frontend/useAudioRecorder";
 import { sendAgentMessage, transcribeAudioBlob, type ClientAgentResult } from "../../../ai/frontend/aiClient";
-import { sanitizeEventTitle, type StructuredEntry, type ToolCallRecord, type ActivityStep, type ValidSymptom } from "../../../ai/backend/agent";
+import { sanitizeEventTitle, previewMessage, type StructuredEntry, type ToolCallRecord, type ActivityStep, type ValidSymptom } from "../../../ai/backend/agent";
 import { SEVERE_SYMPTOM_ESCALATION_MESSAGE, SEVERE_FALL_CARE_MESSAGE } from "../../../ai/backend/guardrail";
 import { prettyDate, todayStr, addDays, loadCycleData, addOrUpdatePeriod, findShortGapStarts, describeSameDayMerge } from "../cycleStorage";
 import { applyRowCorrection, backfillRowsFromEntries, backfillSelected, validateBackfillRows, backfillRowWarnings, backfillGapDays, backfillDurationDays, saveBackfillRows, type BackfillRow } from "../lib/backfill";
@@ -18,6 +18,7 @@ import { loadUserAiSettings, PROVIDER_PRESETS } from "../lib/aiProvider";
 import { WebSpeechRecognizer, isWebSpeechSupported } from "../lib/webSpeech";
 import { loadPersistentChat, savePersistentChat, clearPersistentChat } from "../lib/chatPersistence";
 import { buildSelectiveContext } from "../lib/selectiveContext";
+import { isQuestionOrInquiry } from "../../../ai/backend/intent";
 import { loadCustomSymptoms } from "../lib/customSymptoms";
 
 /** Prompt 12 (Group B): voice round-trip instrumentation. Marks live in
@@ -437,7 +438,7 @@ const conversationHistory = thread.conversationHistory;
     // Archive the previous exchange first: history holds past turns only, the
     // live turn renders from state, so no message ever renders twice. Refusal
     // cards stay out of history, exactly as before.
-    if (shouldArchiveTurn(transcript, agentMessage, archivedPairRef.current) && !agentMessage.includes("talk to a doctor")) {
+    if (transcript.trim() && agentMessage.trim()) {
       const archiveId = makeTurnId();
       const prevTranscript = transcript;
       const prevMessage = agentMessage;
@@ -450,7 +451,7 @@ const conversationHistory = thread.conversationHistory;
         if (saved.runningMemory && saved.runningMemory !== thread.runningMemory) {
           setThread({ runningMemory: saved.runningMemory });
         }
-        return saved.messages;
+        return updated;
       });
       archivedPairRef.current = { t: prevTranscript, m: prevMessage };
     }
@@ -533,6 +534,7 @@ const conversationHistory = thread.conversationHistory;
           lastPeriodStart: stats.lastPeriodStart,
           earliestNextDate: stats.earliestNextDate ?? null,
           latestNextDate: stats.latestNextDate ?? null,
+          nextPeriodDate: stats.nextPeriodDate ?? null,
         },
         pendingEntry: pending,
         pendingEntries: backfillRows && backfillRows.length > 0 ? backfillRows.map((r) => ({ date: r.date, endDate: r.endDate || null, flow: null, symptoms: [], mood: null, energy: null, sleep: null, notes: null, isApproximate: false, landmarkName: null, kind: 'period_started', slipId: r.key })) : undefined,
@@ -573,13 +575,14 @@ const conversationHistory = thread.conversationHistory;
       );
 
       const hasSlip = !!res.entry || !!((res as any).entries && (res as any).entries.length > 0) || !!((res as any).plannedEvents && (res as any).plannedEvents.length > 0) || !!(res.planOverlaps && res.planOverlaps.length > 0);
-      const shownMessage = resolveShownMessage(res.message, hasSlip, !!res.needsClarification);
+      const proposalMessage = previewMessage(res);
+      const shownMessage = resolveShownMessage(proposalMessage, hasSlip, !!res.needsClarification);
       setAgentMessage(shownMessage);
       setCareSignpost((res as any).careSignpost || null);
 
       // Persist full conversation on-device
       try {
-        const currentExchange = shouldArchiveTurn(promptText, shownMessage, archivedPairRef.current) && !shownMessage.includes("talk to a doctor")
+        const currentExchange = shownMessage.trim()
           ? [{ role: "user" as const, content: promptText }, { role: "assistant" as const, content: shownMessage }]
           : [];
         const saved = savePersistentChat({
@@ -617,6 +620,11 @@ const conversationHistory = thread.conversationHistory;
       }
 
       const isMessageOnly = !res.entry && extractedEvents.length === 0 && !(res.planOverlaps && res.planOverlaps.length > 0);
+      if (isMessageOnly && isQuestionOrInquiry(promptText) && !res.needsClarification && !res.canRetryLive) {
+        setConfirmEntry(null);
+        setPendingEntriesList(null);
+        setBackfillRows(null);
+      }
       const rowSlipId: string | null = res.entry && (res.entry as any).slipId ? String((res.entry as any).slipId) : null;
       const rowMatch = rowSlipId && backfillRows ? backfillRows.find((r) => r.key === rowSlipId) : null;
       if (res.plannedEvents && res.plannedEvents.length > 0 && res.replacesExisting) {
@@ -1651,7 +1659,8 @@ const conversationHistory = thread.conversationHistory;
               onClick={handleMicToggle}
               disabled={isProcessing}
               aria-label={effectiveIsRecording ? "Stop recording voice note" : "Start recording voice note"}
-              className={`size-9 sm:size-10 shrink-0 rounded-full flex items-center justify-center transition-all cursor-pointer ${
+              style={{ width: 50, height: 50, flexShrink: 0 }}
+              className={`relative -m-[7px] sm:-m-[5px] rounded-full flex items-center justify-center transition-all cursor-pointer ${
                 effectiveIsRecording
                   ? "bg-rose-500 text-white animate-pulse ring-4 ring-rose-200 shadow-md"
                   : "liquid-glass-pill hover:bg-violet-100/60 text-stone-700 hover:text-violet-800"

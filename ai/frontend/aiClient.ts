@@ -1,4 +1,4 @@
-import { parseLocally, hasClearLogStatement } from "../backend/agent";
+import { parseLocally, hasClearLogStatement, resolveAuthoritativeDecision } from "../backend/agent";
 import type { AgentResult, StructuredEntry } from "../backend/agent";
 import { checkMedicalAdviceGuardrail, getGuardrailResponseMessage, checkSevereSymptomEscalation } from "../backend/guardrail";
 import type { VisionDiaryResult } from "../backend/vision";
@@ -303,6 +303,18 @@ function compactContextForRateRetry(context: any): any {
 }
 
 export async function sendAgentMessage(
+  message: string, context: any = {}, conversationHistory: any[] = [], onRetry?: (attempt: number, totalAttempts: number) => void,
+  attemptTimeoutMs: number = AGENT_TIMEOUT_MS, watchdogMs: number = WATCHDOG_MS,
+): Promise<ClientAgentResult> {
+  if (message.length <= MAX_PROMPT_CHARS) {
+    const decision = resolveAuthoritativeDecision(message, context, conversationHistory);
+    if (decision) return { ...decision, isOfflineFallback: false };
+  }
+  return sendAgentTransport(message, context, conversationHistory, onRetry, attemptTimeoutMs, watchdogMs);
+}
+
+/** Transport retries are independently testable without routing a greeting to a provider. */
+export async function sendAgentTransport(
   message: string,
   context: any = {},
   conversationHistory: any[] = [],

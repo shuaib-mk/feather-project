@@ -1,4 +1,4 @@
-import { parseLocally, runLavenderAgent } from '../backend/agent'
+import { parseLocally, runModelAgent as runLavenderAgent } from '../backend/agent'
 let passed = 0, failed = 0
 function check(name, cond, extra) { if (cond) { console.log('[PASS] ' + name); passed++ } else { console.error('[FAIL] ' + name, extra || ''); failed++ } }
 const TODAY = '2026-11-03'

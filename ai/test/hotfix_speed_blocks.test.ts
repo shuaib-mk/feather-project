@@ -1,7 +1,7 @@
 /** Hotfix: live speed (retry/timeout/max_tokens) + fall/heavy-bleed severe tier. */
 import { parseLocally, runLavenderAgent } from "../backend/agent";
 import { MEDICAL_REFUSAL_MESSAGE, REDIRECT_MESSAGES, SEVERE_FALL_CARE_MESSAGE, SEVERE_SYMPTOM_ESCALATION_MESSAGE } from "../backend/guardrail";
-import { AGENT_ATTEMPTS, AGENT_TIMEOUT_MS, sendAgentMessage } from "../frontend/aiClient";
+import { AGENT_ATTEMPTS, AGENT_TIMEOUT_MS, sendAgentTransport as sendAgentMessage } from "../frontend/aiClient";
 
 let passed = 0, failed = 0;
 function check(name: string, cond: boolean, extra?: unknown) {

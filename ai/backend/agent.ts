@@ -154,6 +154,7 @@ export interface AgentContext {
     lastPeriodStart?: string | null;
     nextPeriodEarliest?: string | null;
     nextPeriodLatest?: string | null;
+    nextPeriodDate?: string | null;
     isDefault?: boolean;
   };
   periods?: Array<{ startDate: string; endDate?: string | null }>;
@@ -856,7 +857,47 @@ export async function searchInternetLandmarkOnline(
   }
 }
 
+/** Shared decision boundary for BYOK, hosted and keyless transports. The model
+ * cannot replace an already resolved action, target, date or own-data answer. */
+export function resolveAuthoritativeDecision(text: string, context: AgentContext, history: any[] = []): AgentResult | null {
+  if (!splitLogAndQuestion(text) && !splitReminderRequest(text)) {
+    const own = buildOwnDataAnswer(text, context as any);
+    if (own) return { message: own.message, kind: own.kind, entry: null, needsClarification: false, activityTrail: [], toolCalls: [], mode: 'offline', usedLiveModel: false };
+  }
+  const result = parseLocally(text, context.currentDate || todayLocal(), { ...context, conversationHistory: history.length ? history : context.conversationHistory });
+  const decisive = result.plannedEvents?.length || (result as any).multiIntent || result.kind === 'own_data_answer' || result.replacesExisting || result.discardedSlip || (result as any).eventDeletion || result.responseType === 'conversation' || wellbeingAnswer(text) || isHesitation(text);
+  const correction = classifyMessageIntent(text) === 'correction' || Boolean(context.openQuestion);
+  if (!decisive && !(correction && result.needsClarification)) return null;
+  return { ...result, message: previewMessage(result), mode: 'offline', modeReason: 'Resolved on device before model access', usedLiveModel: false };
+}
+
+export function previewMessage(result: AgentResult): string {
+  if (!result.entry && !result.entries?.length && !result.plannedEvents?.length) return result.message;
+  // Every structured action is still a proposal. Storage confirmation owns the
+  // only success message; model prose cannot claim a committed write.
+  const message = result.message.replace(/[^.!?]+[.!?]?/g, clause =>
+    /\b(?:no|not|nothing|never|without|until|couldn't|can't)\b/i.test(clause)
+      ? clause : clause.replace(/\b(?:logged|saved|added|moved|updated)\b/gi, 'Prepared'));
+  return message.includes('nothing has been saved yet') ? message : message + ' Review and confirm below; nothing has been saved yet.';
+}
+
 export async function runLavenderAgent(
+  userPrompt: string, context: AgentContext = {}, conversationHistory: Array<{ role: "user" | "assistant" | "system" | "tool"; content: string }> = [],
+): Promise<AgentResult> {
+  const decision = resolveAuthoritativeDecision(userPrompt, context, conversationHistory);
+  if (decision) return decision;
+  const result = await runModelAgent(userPrompt, context, conversationHistory);
+  if (isQuestionOrInquiry(userPrompt) && !splitLogAndQuestion(userPrompt) && (result.entry || result.entries?.length)) {
+    return { message: wellbeingAnswer(userPrompt) || 'I haven’t recorded anything. Could you clarify what you would like to know?', entry: null, entries: [], plannedEvents: [], needsClarification: true, clarificationQuestion: 'What would you like to know?', activityTrail: result.activityTrail, toolCalls: result.toolCalls };
+  }
+  // Unresolved calendar actions cannot be invented by the model. Only the
+  // deterministic boundary above may return a calendar proposal.
+  if (result.plannedEvents?.length) return { message: 'I could not resolve that calendar change. Which event and date did you mean?', entry: null, plannedEvents: [], needsClarification: true, clarificationQuestion: 'Which event and date did you mean?', activityTrail: result.activityTrail, toolCalls: result.toolCalls };
+  return { ...result, message: previewMessage(result) };
+}
+
+/** Provider executor. Tested separately from the authoritative application router. */
+export async function runModelAgent(
   userPrompt: string,
   context: AgentContext = {},
   conversationHistory: Array<{ role: "user" | "assistant" | "system" | "tool"; content: string }> = [],
@@ -2339,8 +2380,9 @@ export function splitLogAndQuestion(text: string): { logPart: string; questionPa
   if (pieces.length < 2) return null;
   const q: string[] = [], l: string[] = [];
   for (const p of pieces) {
-    const asks = isOwnDataQuestion(p) || isOwnEventsQuestion(p) || (p.endsWith("?") && isQuestionOrInquiry(p)) || (/^(?:tell|let|show)\s+me\b/i.test(p) && isOwnDataQuestion(p.replace(/^(?:tell|let|show)\s+me\s+(?:know\s+)?/i, "")));
-    if (asks) q.push(p); else l.push(p);
+    const question = p.replace(/^(?:tell|let|show)\s+me\s+(?:know\s+)?/i, "").replace(/^(what|when|where)\s+I\s+/i, '$1 do I ');
+    const asks = isOwnDataQuestion(question) || isOwnEventsQuestion(question) || (p.endsWith("?") && isQuestionOrInquiry(p));
+    if (asks) q.push(question); else l.push(p);
   }
   if (!q.length || !l.length) return null;
   const logPart = l.join(". ");
@@ -2364,15 +2406,22 @@ export function splitReminderRequest(text: string): { supportedPart: string; rem
 }
 
 function withUnsupportedTimeDisclosure(result: AgentResult, text: string): AgentResult {
-  const clock = parseEventTime(text);
-  if (clock && result.plannedEvents?.length === 1) {
-    return { ...result, plannedEvents: result.plannedEvents.map(e => ({ ...e, time: clock })), message: result.message.includes(displayEventTime(clock)) ? result.message : result.message + ` Time: ${displayEventTime(clock)}.` };
+  if (result.plannedEvents?.length) {
+    const clauses = text.split(/;|\band\b|\n/i);
+    const events = result.plannedEvents.map(event => {
+      const titleWords = event.title.toLowerCase().split(/\W+/).filter(w => w.length > 2);
+      const scores = clauses.map(clause => ({ clause, score: titleWords.filter(w => clause.toLowerCase().includes(w)).length }));
+      const best = Math.max(...scores.map(item => item.score));
+      const matching = scores.filter(item => item.score > 0 && item.score === best).map(item => item.clause);
+      const clock = parseEventTime(matching.length === 1 ? matching[0] : result.plannedEvents!.length === 1 ? text : '');
+      return clock ? { ...event, time: clock } : event;
+    });
+    const times = [...new Set(events.map(e => displayEventTime(e.time)).filter(Boolean))];
+    return { ...result, plannedEvents: events, message: result.message + (times.length && !times.every(t => result.message.includes(t)) ? ` Time: ${times.join(', ')}.` : '') };
   }
   const time = text.match(CLOCK_TIME_RE)?.[0]?.trim();
   if (!time || (!(result.plannedEvents && result.plannedEvents.length) && !result.entry && !(result.entries && result.entries.length))) return result;
-  const disclosure = result.plannedEvents?.length
-    ? ` Feather stores calendar dates but not times yet, so ${time} was not saved.`
-    : " Feather keeps your wording in the note, but does not have a structured time field yet.";
+  const disclosure = " Feather keeps your wording in the note, but does not have a structured time field yet.";
   return { ...result, message: (result.message || "").replace(/\s+$/, "") + disclosure };
 }
 
@@ -3205,9 +3254,8 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
     /\b(?:change|move|shift|reschedule|push|bring)\b[^.?!]{0,80}\b(?:to|earlier|later|before|after|back|forward|the)\b/i.test(text) ||
     /\b(?:one|a|1)\s+day\s+(?:earlier|later|before|after)\b/i.test(text) ||
     /\b(?:on|not)\s+the\s+\d{1,2}(?:st|nd|rd|th)?\b/i.test(text);
-  const pendingEventPool = context.pendingEvents && context.pendingEvents.length > 0
-    ? context.pendingEvents
-    : (context.events || []);
+  const pendingEventPool = [...(context.pendingEvents || []), ...(context.events || [])].filter((event, i, all) =>
+    all.findIndex(other => event.id ? other.id === event.id : other.title === event.title && other.date === event.date) === i);
 
   if (hasEventCorrectionCue && !context.pendingEntry && pendingEventPool.length > 0) {
     const normalizedCorrection = normalizeSpeech(text).toLowerCase();
@@ -3217,7 +3265,7 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
     });
     const lastAssistant = context.previousAssistantMessage || [...(context.conversationHistory || [])].reverse().find((m) => m?.role === "assistant")?.content || "";
     const historyHits = pendingEventPool.filter((event) => String(lastAssistant).toLowerCase().includes(String(event.title || "").toLowerCase()));
-    const candidates = titleHits.length > 0 ? titleHits : historyHits.length > 0 ? historyHits : pendingEventPool;
+    const candidates = titleHits.length > 0 ? titleHits : historyHits.length > 0 ? historyHits : context.pendingEvents?.length ? context.pendingEvents : pendingEventPool;
 
     if (candidates.length !== 1) {
       const list = candidates.slice(0, 6).map((event) => `"${event.title}" on ${shortDateLabel(event.date)}`).join(", ");

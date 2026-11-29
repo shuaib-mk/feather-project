@@ -1,5 +1,5 @@
 // Fact-coverage: disclosure must be computed from structured output (slips/events), never model prose.
-import { runLavenderAgent } from "../backend/agent";
+import { runModelAgent as runLavenderAgent } from "../backend/agent";
 
 let passed = 0, failed = 0;
 function check(name: string, cond: boolean, extra?: unknown) {

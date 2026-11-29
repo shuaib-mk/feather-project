@@ -1,6 +1,6 @@
 import fs from "node:fs";
 /** Prompt 12A: live agent call retries before any offline fallback. */
-import { sendAgentMessage, AGENT_ATTEMPTS, AGENT_TIMEOUT_MS } from "../../ai/frontend/aiClient";
+import { sendAgentTransport as sendAgentMessage, AGENT_ATTEMPTS, AGENT_TIMEOUT_MS } from "../../ai/frontend/aiClient";
 let passed = 0, failed = 0;
 function check(name: string, cond: boolean, extra?: unknown) {
   if (cond) { console.log("[PASS] " + name); passed++; }

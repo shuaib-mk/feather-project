@@ -1,6 +1,6 @@
 // Prompt 13 Group 12: offline corpus regressions and the faint+backfill path.
 import fs from "node:fs";
-import { parseLocally, runLavenderAgent } from "../backend/agent";
+import { parseLocally, runModelAgent as runLavenderAgent } from "../backend/agent";
 import { MEDICAL_REFUSAL_MESSAGE } from "../backend/guardrail";
 
 let passed = 0, failed = 0;

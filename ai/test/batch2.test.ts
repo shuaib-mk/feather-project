@@ -1,5 +1,5 @@
 ﻿// Batch 2 tests: intent, lexicon parser, date resolver, live agent (mocked Meta)
-import { parseLocally, runLavenderAgent } from "../backend/agent";
+import { parseLocally, runModelAgent as runLavenderAgent } from "../backend/agent";
 import { classifyIntent } from "../backend/intent";
 import { resolveDateExpression } from "../backend/dateArithmetic";
 

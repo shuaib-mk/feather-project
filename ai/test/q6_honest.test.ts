@@ -1,6 +1,6 @@
 /** Q6.3: honest replies. Messages come from the real result: no phantom slip
  * updates, no phantom saves, correct multi-date counts, ranges fully placed. */
-import { parseLocally, runLavenderAgent } from "../backend/agent";
+import { parseLocally, runModelAgent as runLavenderAgent } from "../backend/agent";
 
 let passed = 0, failed = 0;
 function check(name: string, cond: boolean, extra?: unknown) {

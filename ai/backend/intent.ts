@@ -190,8 +190,9 @@ export function classifyReasoningIntent(
   if (hasMultipleSpeechActs) return "multi_intent";
   if (hasCorrection) return "correction";
   if (asksHistoryWindow) return "history_question";
+  if (asksHistory) return "pattern_question";
   if (asksCalendar) return "date_question";
-  if (asksHistory || asksPersonalDomainQuestion) return "pattern_question";
+  if (asksPersonalDomainQuestion) return "pattern_question";
   if (asksAnything && hasTemporalReference && !hasMedicalQuestion) return "date_question";
   if (!asksAnything && (hasLogAction || hasEventAction || hasTemporalReference)) return "logging";
   if (asksAnything) return "general_chat";

@@ -140,7 +140,7 @@ async function main() {
       customApiKey: "test-only-placeholder",
       pendingEvents: [pendingEvent],
     }, [], undefined, 60000, 40);
-    check("live timeout safely resolves an exact correction preview", timeout.plannedEvents?.[0]?.id === pendingEvent.id && timeout.plannedEvents?.[0]?.date === "2026-12-27" && (timeout as any).replacesExisting === true && timeout.canRetryLive === true, timeout);
+    check("exact correction resolves before the live timeout and needs no retry", timeout.plannedEvents?.[0]?.id === pendingEvent.id && timeout.plannedEvents?.[0]?.date === "2026-12-27" && (timeout as any).replacesExisting === true && !timeout.canRetryLive, timeout);
   } finally {
     globalThis.fetch = originalFetch;
   }

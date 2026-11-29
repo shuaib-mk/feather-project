@@ -8,6 +8,7 @@
     "build": "node scripts/bundle-api.mjs && vite build --config vite.config.ts",
     "start:ai": "npx tsx ai/backend/server.ts",
     "test": "npm run test:ai",
+    "test:live": "tsx ai/test/live-provider.ts",
     "test:guardrail": "npx tsx ai/test/guardrail.test.ts",
     "test:dates": "npx tsx ai/test/date_resolution.test.ts",
     "test:engine": "npx tsx ai/test/periodEngine.test.ts",

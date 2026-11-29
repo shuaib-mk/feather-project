@@ -18,7 +18,7 @@ export const VERDICT_TAIL =
 export interface OwnDataContext {
   periods?: Array<{ startDate: string; endDate?: string | null }>;
   logs?: Array<{ logDate: string; symptoms?: string[] | null; kind?: string | null; mood?: string | null; energy?: number | null; notes?: string | null }>;
-  cycleStats?: { avgPeriodLength?: number; nextPeriodEarliest?: string | null; nextPeriodLatest?: string | null };
+  cycleStats?: { avgPeriodLength?: number; nextPeriodEarliest?: string | null; nextPeriodLatest?: string | null; nextPeriodDate?: string | null };
   /** Today (YYYY-MM-DD); needed for "days until" and history answers. */
   currentDate?: string;
   /** Symptoms the same message is about ("I have headaches. Have I had this before?"). */
@@ -182,11 +182,12 @@ export function buildOwnDataAnswer(text: string, ctx: OwnDataContext): OwnDataRe
   }
   const g8 = buildGroup8Answer(text, ctx, s);
   if (g8) return { kind: "own_data_answer", message: g8, usedLiveModel: false };
-  if (/\bwhen\s+is\s+my\s+next\s+period\b|\bmy\s+next\s+period\b/i.test(text) && s.lastStart) {
+  if (/\bwhen\s+is\s+my\s+next\s+period\b|\bmy\s+next\s+period\b/i.test(text)) {
     const w = ownPredictedWindow(ctx);
     if (!w) return { kind: "own_data_answer", message: NOT_ENOUGH_DATA_MESSAGE, usedLiveModel: false };
     const confidence = s.completedCycles < 2 ? " This is a low-confidence estimate because there are not enough completed cycles yet." : "";
-    return { kind: "own_data_answer", message: "Your next period estimated window is between " + label(w.earliest) + " and " + label(w.latest) + "." + confidence + " " + OVERLAP_DISCLAIMER_TEXT, usedLiveModel: false };
+    const likely = ctx.cycleStats?.nextPeriodDate;
+    return { kind: "own_data_answer", message: (likely ? "Most likely " + label(likely) + ". " : "") + "Your next period estimated window is between " + label(w.earliest) + " and " + label(w.latest) + "." + confidence + " " + OVERLAP_DISCLAIMER_TEXT, usedLiveModel: false };
   }
   if (s.completedCycles < 2 || s.medianDays == null) {
     return { kind: "own_data_answer", message: NOT_ENOUGH_DATA_MESSAGE, usedLiveModel: false };

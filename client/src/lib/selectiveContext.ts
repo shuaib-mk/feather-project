@@ -91,6 +91,7 @@ export function buildSelectiveContext(options: {
     lastPeriodStart?: string | null;
     earliestNextDate?: string | null;
     latestNextDate?: string | null;
+    nextPeriodDate?: string | null;
   };
   pendingEntry?: StructuredEntry | null;
   pendingEntries?: StructuredEntry[];
@@ -273,6 +274,9 @@ export function buildSelectiveContext(options: {
             avgCycleLength: cycleStats.avgCycleLength,
             avgPeriodLength: cycleStats.avgPeriodLength,
             lastPeriodStart: cycleStats.lastPeriodStart,
+            nextPeriodEarliest: cycleStats.earliestNextDate,
+            nextPeriodLatest: cycleStats.latestNextDate,
+            nextPeriodDate: cycleStats.nextPeriodDate,
           }
         : undefined;
       baseContext.periods = allPeriods.slice(0, 3);
