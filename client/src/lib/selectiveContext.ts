@@ -130,6 +130,9 @@ export function buildSelectiveContext(options: {
     hasCalendarContext,
     resolvingEventChoice: continuingEventCorrection,
   }) as MessageIntent;
+  // A saved, explicitly named event is an editable target even after its preview
+  // has been confirmed. Only reconsider unresolved intent, never a new creation.
+  if (intent === 'general_chat' && referencedEvents(promptText, allEvents).length && classifyReasoningIntent(promptText, { hasPendingTarget: true }) === 'correction') intent = 'correction';
   if ((intent === 'general_chat' || (intent === 'correction' && /^\s*(?:what|when|where|which)\b/i.test(promptText))) && isQuestionOrInquiry(promptText) && !isOwnDataQuestion(promptText) && referencedEvents(promptText, allEvents).length) intent = 'date_question';
   let retrievedAppDataTokens = 0;
   let dataFetchCount = 0;

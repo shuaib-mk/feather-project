@@ -24,6 +24,13 @@ for (const phrase of ['Is swimming okay during a period?', 'May I continue runni
   assert.match(r.message, /active|swimming/); assert.ok(!r.entry && !r.plannedEvents?.length);
 }
 const pendingQuestion = 'What time should I use for "Flight"?';
+for (const phrase of ['make yoga 8am instead', 'actually yoga at 9am', 'yoga at 10am instead']) {
+  const selected = buildSelectiveContext({ ...base, promptText: phrase, recentEntries: [recent], previousAssistantMessage: 'Logged in the previous week: headache.' });
+  assert.equal(selected.intent, 'correction');
+  const result = await runLavenderAgent(phrase, { ...selected.context, recentEntry: recent });
+  assert.equal(result.plannedEvents?.[0]?.id, 'y');
+  assert.ok(result.replacesExisting && !result.entry, JSON.stringify(result));
+}
 for (const phrase of ['what did I record in the past week?', 'show my entries over the previous seven days', 'list my logs for the last week']) {
   const s = buildSelectiveContext({ ...base, promptText: phrase, openQuestion: pendingQuestion });
   assert.equal(s.intent, 'history_question');
@@ -43,6 +50,7 @@ assert.match(r.message, /time.*Flight/i); assert.ok(!r.plannedEvents?.length);
 const dec = await runLavenderAgent('Show me everything in December', buildSelectiveContext({ ...base, promptText: 'Show me everything in December' }).context);
 assert.match(dec.message, /3pm/); assert.match(dec.message, /Demo exam/);
 assert.equal(sanitizeEventTitle('dentist appointment on my calendar'), 'dentist appointment');
+assert.equal(sanitizeEventTitle('book a dinner'), 'dinner');
 for (const question of ['show my plans for April', 'list everything in May', 'show the calendar for June']) {
   const ctx = buildSelectiveContext({ ...base, promptText: question });
   assert.equal(ctx.intent, 'date_question');

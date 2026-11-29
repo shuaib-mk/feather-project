@@ -3251,7 +3251,7 @@ function sanitizeEventTitle(raw) {
   while (prev !== t) {
     prev = t;
     t = t.replace(
-      /^(?:(?:please\s+)?(?:can\s+(?:you|u)\s+)?(?:make\s+sure\s+(?:to\s+)?)?(?:please\s+)?(?:log|add|schedule|record|create|note|plan|put\s+down|remember(?:\s+to)?|track)(?:\s+(?:an?|my|the|this|our|event))?|i\s+have(?:\s+an?)?|i've\s+got(?:\s+an?)?|there\s+is(?:\s+an?)?)\s+/i,
+      /^(?:(?:please\s+)?(?:can\s+(?:you|u)\s+)?(?:make\s+sure\s+(?:to\s+)?)?(?:please\s+)?(?:log|add|book|schedule|record|create|note|plan|put\s+down|remember(?:\s+to)?|track)(?:\s+(?:an?|my|the|this|our|event))?|i\s+have(?:\s+an?)?|i've\s+got(?:\s+an?)?|there\s+is(?:\s+an?)?)\s+/i,
       ""
     );
   }
