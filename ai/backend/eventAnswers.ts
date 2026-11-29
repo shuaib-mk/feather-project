@@ -5,7 +5,8 @@ import { evaluateEventOverlap, type PeriodRecord } from "../../client/src/lib/pe
 import { OVERLAP_DISCLAIMER_TEXT } from "./ownDataAnswer";
 import { resolveUpcomingCalendarDate } from "./dateArithmetic";
 import { resolveDateWindow } from "./dateWindow";
-import { isOwnEventsQuestion, isOverlapQuestion } from "./intent";
+import { isOwnEventsQuestion, isOverlapQuestion, isQuestionOrInquiry, isOwnDataQuestion } from "./intent";
+import { referencedEvents } from './eventReference';
 import { normalizeSpeech } from "./speechNorm";
 import { displayEventTime } from "./eventTime";
 export interface OwnEventsContext {
@@ -352,7 +353,9 @@ function noMatchMessage(kw: string, upcomingCount: number): string {
 }
 
 export function buildOwnEventsAnswer(text: string, ctx: OwnEventsContext): OwnEventsResult | null {
-  if (!isOwnEventsQuestion(text, ctx.hasCalendarContext)) return null;
+  const named = referencedEvents(text, ctx.events || []);
+  const namedInquiry = named.length > 0 && isQuestionOrInquiry(text) && !isOwnDataQuestion(text);
+  if (!isOwnEventsQuestion(text, ctx.hasCalendarContext) && !namedInquiry) return null;
   // Carry only the missing temporal scope forward. The current utterance still
   // controls the requested window, and unrelated prior calendar data is not
   // copied into the query.
@@ -405,6 +408,7 @@ export function buildOwnEventsAnswer(text: string, ctx: OwnEventsContext): OwnEv
   }
 
   const kw = nextOnly ? null : kwRaw;
+  if (!kw && namedInquiry) return { kind: 'own_data_answer', message: named.map(fmt).join('; '), usedLiveModel: false };
   if (kw) {
     let matches = upcomingFirst(fuzzyMatchEvents(kw, pool), today);
     const range = rangeFor(text, today);

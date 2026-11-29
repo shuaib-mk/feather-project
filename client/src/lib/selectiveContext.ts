@@ -3,14 +3,14 @@
 // Classifies message intent before fetching and fetches only the narrow slice needed.
 
 import type { AgentContext, StructuredEntry } from "../../../ai/backend/agent";
-import { classifyReasoningIntent, isOverlapQuestion, isSymptomPatternQuestion } from "../../../ai/backend/intent";
+import { classifyReasoningIntent, isOverlapQuestion, isSymptomPatternQuestion, isQuestionOrInquiry, isOwnDataQuestion } from "../../../ai/backend/intent";
 import { resolveUpcomingCalendarDate } from "../../../ai/backend/dateArithmetic";
 import { resolveDateWindow } from "../../../ai/backend/dateWindow";
 import { estimateTokens } from "./chatPersistence";
 import { registerOrFindSymptom } from "./customSymptoms";
 import { dayDifference, addDays, type PeriodRecord } from "./periodEngine";
 import { todayLocal } from "./localDate";
-import { recentEventReferences } from '../../../ai/backend/eventReference';
+import { recentEventReferences, referencedEvents } from '../../../ai/backend/eventReference';
 
 export type MessageIntent =
   | "logging"
@@ -125,11 +125,12 @@ export function buildSelectiveContext(options: {
     (openQuestion && /calendar|event|plan|schedule/i.test(openQuestion)) ||
     (previousAssistantMessage && /calendar|event|plan|scheduled|on\s+[A-Z][a-z]{2}\s+\d/i.test(previousAssistantMessage))
   );
-  const intent = classifyReasoningIntent(promptText, {
+  let intent = classifyReasoningIntent(promptText, {
     hasPendingTarget: Boolean(pendingEntry || pendingEntries?.length || pendingEvents?.length),
     hasCalendarContext,
     resolvingEventChoice: continuingEventCorrection,
   }) as MessageIntent;
+  if ((intent === 'general_chat' || (intent === 'correction' && /^\s*(?:what|when|where|which)\b/i.test(promptText))) && isQuestionOrInquiry(promptText) && !isOwnDataQuestion(promptText) && referencedEvents(promptText, allEvents).length) intent = 'date_question';
   let retrievedAppDataTokens = 0;
   let dataFetchCount = 0;
 

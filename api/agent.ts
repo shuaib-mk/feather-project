@@ -955,7 +955,7 @@ function isQuestionOrInquiry(text) {
   if (!t) return false;
   if (t.endsWith("?")) return true;
   const clean = t.replace(/^(?:yo+|hey+|hi+|hello+|sup|howdy|so|well|damn|pls|please|okay|ok|bro|bitch|dude)\b[\s,]*/i, "").trim();
-  return /^(?:when|what|how|where|why|who|is|are|am\s+i|was|were|do\s+(?:i|you|we)|did\s+(?:i|you|we)|does\s+(?:it|this)|have\s+(?:i|you|we)|has\s+(?:it|this)|had\s+(?:i|you)|can\s+(?:i|you)|could\s+(?:i|you)|will\s+(?:i|you|it|my)|would\s+(?:it|this)|check\s+(?:if|whether|my|calendar|schedule)|see\s+(?:if|whether)|find\s+(?:if|out)|tell\s+me|show\s+me|explain|look\s+up)\b/i.test(clean);
+  return /^(?:when|what|how|where|why|who|is|are|am\s+i|was|were|do\s+(?:i|you|we)|did\s+(?:i|you|we)|does\s+(?:it|this)|have\s+(?:i|you|we)|has\s+(?:it|this)|had\s+(?:i|you)|can\s+(?:i|you)|could\s+(?:i|you)|will\s+(?:i|you|it|my)|would\s+(?:it|this)|check\s+(?:if|whether|my|calendar|schedule)|see\s+(?:if|whether)|find\s+(?:if|out)|tell\s+me|show|list|explain|look\s+up)\b/i.test(clean);
 }
 function classifyIntent(text, hasPendingEntry = false) {
   const norm = normalizeSpeech(text);
@@ -991,7 +991,7 @@ function classifyReasoningIntent(text, context = {}) {
   const hasLogAction = partIntents.some((intent) => intent === "period_start" || intent === "period_end" || intent === "daily_log");
   const hasEventAction = partIntents.some((intent) => intent === "plan_event");
   const hasMedicalQuestion = partIntents.some((intent) => intent === "medical_question");
-  const hasCorrection = partIntents.some((intent) => intent === "correction") || classifyIntent(normalized, true) === "correction";
+  const hasCorrection = partIntents.some((intent) => intent === "correction") || classifyIntent(normalized, Boolean(context.hasPendingTarget)) === "correction";
   const asksCalendar = isOwnEventsQuestion(normalized, Boolean(context.hasCalendarContext));
   const asksHistory = isOwnDataQuestion(normalized);
   const asksHistoryWindow = isHistoryWindowQuestion(normalized);
@@ -2925,7 +2925,9 @@ function noMatchMessage(kw, upcomingCount) {
   return "I don't see an event matching '" + kw + "' in your calendar. Add one by saying '" + kw + " on Nov 20'." + countSuffix(upcomingCount);
 }
 function buildOwnEventsAnswer(text, ctx) {
-  if (!isOwnEventsQuestion(text, ctx.hasCalendarContext)) return null;
+  const named = referencedEvents(text, ctx.events || []);
+  const namedInquiry = named.length > 0 && isQuestionOrInquiry(text) && !isOwnDataQuestion(text);
+  if (!isOwnEventsQuestion(text, ctx.hasCalendarContext) && !namedInquiry) return null;
   if (ctx.hasCalendarContext && ctx.previousCalendarText && /\b(?:first|1st|second|2nd|third|3rd|fourth|4th|last|final)\s+week\b/i.test(text)) {
     const hasNamedMonth = /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i.test(text);
     if (!hasNamedMonth) {
@@ -2968,6 +2970,7 @@ function buildOwnEventsAnswer(text, ctx) {
     };
   }
   const kw = nextOnly ? null : kwRaw;
+  if (!kw && namedInquiry) return { kind: "own_data_answer", message: named.map(fmt).join("; "), usedLiveModel: false };
   if (kw) {
     let matches = upcomingFirst(fuzzyMatchEvents(kw, pool), today);
     const range2 = rangeFor(text, today);

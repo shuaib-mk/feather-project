@@ -115,7 +115,7 @@ export function isQuestionOrInquiry(text: string): boolean {
   if (!t) return false;
   if (t.endsWith("?")) return true;
   const clean = t.replace(/^(?:yo+|hey+|hi+|hello+|sup|howdy|so|well|damn|pls|please|okay|ok|bro|bitch|dude)\b[\s,]*/i, "").trim();
-  return /^(?:when|what|how|where|why|who|is|are|am\s+i|was|were|do\s+(?:i|you|we)|did\s+(?:i|you|we)|does\s+(?:it|this)|have\s+(?:i|you|we)|has\s+(?:it|this)|had\s+(?:i|you)|can\s+(?:i|you)|could\s+(?:i|you)|will\s+(?:i|you|it|my)|would\s+(?:it|this)|check\s+(?:if|whether|my|calendar|schedule)|see\s+(?:if|whether)|find\s+(?:if|out)|tell\s+me|show\s+me|explain|look\s+up)\b/i.test(clean);
+  return /^(?:when|what|how|where|why|who|is|are|am\s+i|was|were|do\s+(?:i|you|we)|did\s+(?:i|you|we)|does\s+(?:it|this)|have\s+(?:i|you|we)|has\s+(?:it|this)|had\s+(?:i|you)|can\s+(?:i|you)|could\s+(?:i|you)|will\s+(?:i|you|it|my)|would\s+(?:it|this)|check\s+(?:if|whether|my|calendar|schedule)|see\s+(?:if|whether)|find\s+(?:if|out)|tell\s+me|show|list|explain|look\s+up)\b/i.test(clean);
 }
 
 /** Deterministic intent classifier. Intent first: no loggable content -> no log slip. */
@@ -176,7 +176,7 @@ export function classifyReasoningIntent(
   const hasLogAction = partIntents.some((intent) => intent === "period_start" || intent === "period_end" || intent === "daily_log");
   const hasEventAction = partIntents.some((intent) => intent === "plan_event");
   const hasMedicalQuestion = partIntents.some((intent) => intent === "medical_question");
-  const hasCorrection = partIntents.some((intent) => intent === "correction") || classifyIntent(normalized, true) === "correction";
+  const hasCorrection = partIntents.some((intent) => intent === "correction") || classifyIntent(normalized, Boolean(context.hasPendingTarget)) === "correction";
   const asksCalendar = isOwnEventsQuestion(normalized, Boolean(context.hasCalendarContext));
   const asksHistory = isOwnDataQuestion(normalized);
   const asksHistoryWindow = isHistoryWindowQuestion(normalized);
