@@ -1431,6 +1431,24 @@ body,
     0 12px 28px -20px rgba(47, 31, 61, 0.50);
 }
 
+.voice-composer,
+.voice-composer:focus,
+.voice-composer:focus-within {
+  outline: none !important;
+  outline-width: 0 !important;
+}
+
+.voice-composer input,
+.voice-composer input:focus,
+.voice-composer input:focus-visible {
+  outline: none !important;
+  outline-width: 0 !important;
+  outline-color: transparent !important;
+  outline-offset: 0 !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+
 @media (max-width: 767px) {
   body,
   .feather-fixed-background {

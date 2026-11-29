@@ -1636,7 +1636,7 @@ const conversationHistory = thread.conversationHistory;
           )}
 
           {/* Floating Prompt Bar Form with Text Input, Mic Button, and Send Button */}
-          <form onSubmit={handleManualSubmit} className="voice-composer relative flex items-center gap-2 rounded-[20px] p-1.5 pl-4 pr-2 sm:pl-5">
+          <form onSubmit={handleManualSubmit} className="voice-composer relative flex items-center gap-2 rounded-[20px] p-1.5 pl-4 pr-2 sm:pl-5 outline-none focus:outline-none focus-within:outline-none">
             <input
               ref={textInputRef}
               type="text"
@@ -1650,7 +1650,7 @@ const conversationHistory = thread.conversationHistory;
                   : "Message Feather... (e.g. 'Period started today', 'Check Dec 24')"
               }
               readOnly={isProcessing}
-              className="flex-1 min-w-0 bg-transparent border-0 outline-none text-xs sm:text-sm font-sans text-stone-900 placeholder:text-stone-400 py-1"
+              className="flex-1 min-w-0 bg-transparent border-0 outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 text-xs sm:text-sm font-sans text-stone-900 placeholder:text-stone-400 py-1"
             />
 
             {/* Mic Button directly on the Floating Prompt Bar */}
