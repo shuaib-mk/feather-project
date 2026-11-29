@@ -26,6 +26,13 @@ AI chat locally, keep Vite running and start the API proxy in a second terminal:
 npm run start:ai
 ```
 
+## Docker
+
+With Docker and Compose installed, run `docker compose up --build` from the clone,
+then open http://localhost:3000. No `.env` file or API key is required. The built
+frontend runs on port 3000 and the API on port 3001. Optional AI uses your own key
+in Settings. `.dockerignore` excludes local environment files and Git history.
+
 ## No key required
 
 The core flow works without an API key:
