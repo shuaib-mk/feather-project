@@ -117,10 +117,10 @@ export function Sidebar() {
 
   return (
     <>
-      {/* Desktop glass rail: compact at rest, expands without shifting the page. */}
+      {/* Desktop glass rail: compact at rest, expands smoothly without shifting the page. */}
       <aside
         data-slot="sidebar"
-        className={`fe-sidebar fixed left-5 z-40 hidden w-[216px] select-none lg:flex ${isExpanded ? "is-expanded" : ""}`}
+        className={`fe-sidebar fixed left-5 z-40 hidden select-none lg:flex ${isExpanded ? "is-expanded" : ""}`}
         onMouseEnter={() => setIsExpanded(true)}
         onMouseLeave={() => setIsExpanded(false)}
         onFocusCapture={() => setIsExpanded(true)}

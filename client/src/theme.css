@@ -1076,9 +1076,13 @@ textarea::placeholder {
 .fe-sidebar {
   contain: layout style;
   width: 64px;
+  transition: width 320ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: width;
 }
 
-.fe-sidebar.is-expanded {
+.fe-sidebar.is-expanded,
+.fe-sidebar:hover,
+.fe-sidebar:focus-within {
   width: 216px;
 }
 
@@ -1087,6 +1091,7 @@ textarea::placeholder {
   isolation: isolate;
   overflow: hidden;
   clip-path: none;
+  transition: box-shadow 320ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .fe-nav-rail::before {
@@ -1105,31 +1110,20 @@ textarea::placeholder {
     inset -1px 0 2px rgba(56, 189, 248, 0.20),
     inset 0 -1px 1px rgba(45, 31, 55, 0.08),
     0 22px 52px -28px rgba(47, 31, 61, 0.52);
-  transform: none;
-  transform-origin: left center;
-  transition: transform 180ms ease-out;
 }
 
-.fe-sidebar.is-expanded .fe-nav-rail {
-  clip-path: none;
-}
-
-.fe-sidebar.is-expanded .fe-nav-rail::before {
-  transform: scaleX(1);
+.fe-sidebar.is-expanded .fe-nav-rail,
+.fe-sidebar:hover .fe-nav-rail,
+.fe-sidebar:focus-within .fe-nav-rail {
+  box-shadow: 0 26px 64px -22px rgba(47, 31, 61, 0.38);
 }
 
 .fe-sidebar-link {
   min-width: 0;
+  width: 100%;
   padding-inline: 4px;
   gap: 10px;
-}
-
-.fe-sidebar:not(.is-expanded) .fe-sidebar-label {
-  display: none;
-}
-
-.fe-sidebar:not(.is-expanded) .fe-sidebar-link {
-  padding-inline: 4px;
+  transition: background 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
 }
 
 .fe-sidebar-icon {
@@ -1139,19 +1133,25 @@ textarea::placeholder {
   height: 40px;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 
 .fe-sidebar-label {
   min-width: 0;
   opacity: 0;
   transform: translateX(-8px);
-  transition: opacity 140ms ease-out, transform 180ms ease-out;
+  transition: opacity 150ms ease-out, transform 180ms ease-out;
   white-space: nowrap;
+  pointer-events: none;
 }
 
-.fe-sidebar.is-expanded .fe-sidebar-label {
+.fe-sidebar.is-expanded .fe-sidebar-label,
+.fe-sidebar:hover .fe-sidebar-label,
+.fe-sidebar:focus-within .fe-sidebar-label {
   opacity: 1;
   transform: translateX(0);
+  pointer-events: auto;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1) 60ms, transform 280ms cubic-bezier(0.16, 1, 0.3, 1) 50ms;
 }
 
 /* A restrained specular rim gives the workspace optical depth without motion. */
@@ -1168,33 +1168,12 @@ textarea::placeholder {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fe-nav-rail::before,
+  .fe-sidebar,
+  .fe-nav-rail,
+  .fe-sidebar-link,
   .fe-sidebar-label {
-    transition: none;
+    transition: none !important;
   }
-}
-
-/* In the compact rail, paint the button on the icon—not on the clipped row. */
-.fe-sidebar:not(.is-expanded) nav .fe-sidebar-link {
-  background: transparent !important;
-  border-color: transparent !important;
-  box-shadow: none !important;
-}
-
-.fe-sidebar:not(.is-expanded) nav .fe-sidebar-icon {
-  border: 1px solid rgba(255, 255, 255, 0.60);
-  border-radius: 14px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.10));
-  box-shadow: inset 0 1px rgba(255, 255, 255, 0.78);
-}
-
-.fe-sidebar:not(.is-expanded) nav .liquid-glass-nav-active .fe-sidebar-icon {
-  border-color: rgba(255, 255, 255, 0.46);
-  background: linear-gradient(145deg, rgba(55, 43, 65, 0.92), rgba(34, 28, 42, 0.82));
-  box-shadow:
-    inset 0 1px rgba(255, 255, 255, 0.28),
-    0 8px 18px -12px rgba(39, 34, 46, 0.72);
-  color: #ffffff;
 }
 
 /* ========================================================
