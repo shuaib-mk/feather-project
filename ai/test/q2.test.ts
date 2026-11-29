@@ -96,7 +96,7 @@ async function q23() {
     textMsg("Logged."),
   ], async () => {
     const r: any = await runLavenderAgent("my period was from October 2 to October 6", { currentDate: TODAY });
-    check("Q2.3: range end missing is disclosed", typeof r.message === "string" && r.message.indexOf("I only prepared 1 of 2 dates: 2026-10-06. Say the rest again.") !== -1, r.message);
+    check("Q2.3: stated range end is retained from the current message", !!r.entry && r.entry.date === "2026-10-02" && r.entry.endDate === "2026-10-06" && !r.message.includes("I only prepared"), { entry: r.entry, message: r.message });
   });
   await withMock([
     toolMsg([

@@ -153,7 +153,7 @@ async function main() {
   {
     const seen = await withLive([toolMsg([logCall("n1", { date: "2026-10-29", flow: "medium", kind: "period_started" })]), textMsg("Done.")], async () => {
       const r: any = await runLavenderAgent("period started October 29", { currentDate: "2026-11-01" });
-      check("A2: normal result identical", !!r.entry && r.entry.date === "2026-10-29" && r.entry.flow === "medium" && r.entry.kind === "period_started" && r.mode === "live", r.entry);
+      check("A2: model cannot add an unstated flow", !!r.entry && r.entry.date === "2026-10-29" && r.entry.flow === null && r.entry.kind === "period_started" && r.mode === "live", r.entry);
     });
     check("A2: max_tokens 4096 sent (600 cut off every live reply)", (seen[0] as any)?.max_tokens === 4096, (seen[0] as any)?.max_tokens);
   }

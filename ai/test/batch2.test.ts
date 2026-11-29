@@ -104,7 +104,7 @@ async function liveTests() {
   check("live tool loop entry from model only", !!live.entry && live.entry.date === TODAY && live.entry.flow === "heavy", live.entry);
   check("invalid args retried then valid", calls >= 3 && (live.toolCalls || []).some((c) => !!(c.result as any)?.error), { calls, toolCalls: live.toolCalls });
   check("live executedBy meta-model", (live.toolCalls || []).every((c) => c.executedBy === "meta-model"), live.toolCalls);
-  check("no blending: live message only", live.message === "Logged with the live model.", live.message);
+  check("mocked model reply is retained with an unverified-data disclosure", live.message.startsWith("Logged with the live model.") && /ignored details I could not verify/i.test(live.message), live.message);
 
   globalThis.fetch = (async () => ({ ok: false, status: 500, text: async () => "server error" })) as any;
   const failed = await runLavenderAgent("heavy flow with cramps today", { currentDate: TODAY });

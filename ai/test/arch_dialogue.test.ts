@@ -51,7 +51,7 @@ async function main() {
   check('nextPendingSlip yields to backfill rows', nextPendingSlip(pend as any, { entries: [fresh] } as any) === null, 'rows')
   await withLive([toolMsg([logCall('n1', { date: TODAY, flow: 'medium', kind: 'daily_log', symptoms: ['cramps'] })]), textMsg('Noted.')], async () => {
     const r = await runLavenderAgent('I have been bleeding since this morning and my flow is medium', { currentDate: TODAY })
-    check('live slip carries stable id', !!(r.entry) && r.entry.slipId === 'slip-' + TODAY + '-daily_log' && r.mode === 'live', r.entry)
+    check('live slip keeps the period-start type and stable id', !!(r.entry) && r.entry.slipId === 'slip-' + TODAY + '-period_started' && r.entry.kind === 'period_started' && r.mode === 'live', r.entry)
   })
   // Live path: an explicit cancel is resolved before any model call and discards the slip.
   process.env.META_API_KEY = 'test-key'

@@ -198,6 +198,23 @@ export async function testAiConnection(settings: UserAiSettings): Promise<{ succ
   }
 
   const preset = PROVIDER_PRESETS[settings.provider] || PROVIDER_PRESETS.groq;
+  // Use a same-origin proxy for the capability probe: browser CORS policies can
+  // differ by deployment domain even when both sites serve the same client bundle.
+  try {
+    if (settings.provider !== "custom") {
+    const proxy = await fetch("/api/test-connection", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ apiKey: settings.apiKey.trim(), baseUrl: (settings.baseUrl || preset.baseUrl).replace(/\/+$/, ""), model: normalizeModelId(settings.model) || preset.defaultModel || "llama-3.3-70b-versatile", provider: settings.provider }),
+    });
+    if (proxy.status !== 404) {
+      const result = await proxy.json().catch(() => ({}));
+      return { success: Boolean(result.success), message: result.message || result.error || "Connection test failed." };
+    }
+    }
+  } catch {
+    // Local dev servers without the serverless route keep using the browser probe below.
+  }
   const endpoint = `${(settings.baseUrl || preset.baseUrl).replace(/\/+$/, "")}/chat/completions`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 10000);

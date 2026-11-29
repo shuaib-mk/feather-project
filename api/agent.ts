@@ -69,7 +69,7 @@ function recentEventReferences(events, history, previousAssistant) {
 function wellbeingAnswer(text) {
   if (/\b(?:diagnos\w*|pregnan\w*|fertil\w*|ovulat\w*|contracept\w*|medicin\w*|medicat\w*|dosage|pills?|normal|abnormal|pcos|infection|ibuprofen|paracetamol|painkillers?)\b/i.test(text)) return null;
   if (/\b(?:log|record|save|note)\b/i.test(text)) return null;
-  const asksComfort = /\b(?:what\s+(?:should|can|could|do)\s+i\s+do|how\s+(?:can|could|do)\s+i\s+(?:cope|manage|ease)|help\s+me\s+(?:cope|manage))\b/i.test(text);
+  const asksComfort = /\b(?:what\s+(?:should|can|could|do)\s+i\s+do|how\s+(?:can|could|do)\s+i\s+(?:cope|manage|ease)|help\s+me\s+(?:cope|manage)|(?:any\s+)?(?:tips?|advice|suggestions?|ideas)|what\s+helps?)\b/i.test(text);
   if (asksComfort && /\b(?:cramps?|period\s+pain)\b/i.test(text)) {
     return "A warm bath or a wrapped heat pad may help with period cramps; try gentle movement if comfortable. See a doctor if the pain is severe, worsening, or disrupting your day. I haven\u2019t logged anything.";
   }
@@ -881,7 +881,7 @@ var TEMPORAL_REFERENCE_RE = new RegExp(
   "i"
 );
 var OWN_EVENTS_LOG_CUE_RE = /\bperiods?\s+(?:started|ended|began|came|stopped|finished)\b|\b(?:flow|cramps?|headaches?|nausea|fatigue|bloating|spotting|bleeding|back\s+pain|mood|tender|acne|cravings|insomnia)\b|\benergy\s*(?:is|level|:)?\s*[1-5]\b|\b(?:slept|sleep)\b/i;
-var EVENT_WORDS = ["exam", "wedding", "trip", "interview", "party", "flight", "vacation", "marathon", "race", "conference", "presentation", "holiday", "travel", "plan", "planning", "dinner", "meeting", "appointment", "birthday", "anniversary", "concert", "dentist", "event", "events"];
+var EVENT_WORDS = ["exam", "wedding", "trip", "interview", "party", "flight", "vacation", "marathon", "race", "conference", "presentation", "holiday", "travel", "plan", "planning", "dinner", "meeting", "appointment", "birthday", "anniversary", "concert", "class", "session", "lesson", "seminar", "dentist", "event", "events"];
 var LOG_WORDS = ["flow", "symptom", "symptoms", "cramps", "cramp", "headache", "backache", "bloating", "fatigue", "tired", "mood", "energy", "slept", "sleep", "spotting", "bleeding", "period", "log", "dizzy", "dizziness", "nausea", "nauseous", "acne", "cravings", "insomnia", "anxious", "anxiety", "tender", "\u0926\u0930\u094D\u0926", "\u0925\u0915\u093E\u0928", "\u0938\u093F\u0930\u0926\u0930\u094D\u0926", "\u0CA4\u0CB2\u0CC6\u0CA8\u0CCB\u0CB5\u0CC1", "\u0BA4\u0BB2\u0BC8\u0BB5\u0BB2\u0BBF", "\u0D24\u0D32\u0D35\u0D47\u0D26\u0D28"];
 var LAST_CYCLE_PATTERNS = [
   /\bhow\s+long\s+(?:was|is)\s+my\s+(?:last|previous|most\s+recent)\s+cycle\b/i,
@@ -2462,7 +2462,6 @@ function buildOwnDataAnswer(text, ctx) {
       if (log?.symptoms?.length) parts.push(log.symptoms.map(symLabel).join(", "));
       if (log?.mood) parts.push(`mood: ${log.mood}`);
       if (log?.energy != null) parts.push(`energy: ${log.energy}`);
-      if (log?.notes) parts.push(log.notes);
       return `${label(date)}${parts.length ? `: ${parts.join("; ")}` : ""}`;
     });
     return { kind: "own_data_answer", message: `Logged ${window2.label}: ${details.join("; ")}.`, usedLiveModel: false };
@@ -3289,6 +3288,10 @@ function sanitizeEventTitle(raw) {
     "marathon",
     "race",
     "appointment",
+    "class",
+    "session",
+    "lesson",
+    "seminar",
     "shaadi",
     "sangeet",
     "event"
@@ -3654,6 +3657,10 @@ var COVERAGE_EVENT_NOUNS = [
   "marathon",
   "race",
   "appointment",
+  "class",
+  "session",
+  "lesson",
+  "seminar",
   "shaadi",
   "sangeet"
 ];
@@ -3688,13 +3695,11 @@ function findStatedDatedFacts(userPrompt, today) {
   if (yIdx !== -1) {
     const clause = clauseAround(text, yIdx, "yesterday".length);
     const flowMatch = clause.match(/\b(none|spotting|light|medium|heavy)\s+(?:flow\s+)?yesterday\b/i) || clause.match(/\byesterday\b[^.!?;\n]{0,60}?\b(?:flow\s+was\s+)?(none|spotting|light|medium|heavy)\b/i);
-    if (flowMatch) {
-      push({ date: yesterdayKey, flow: flowMatch[1].toLowerCase(), label: `${flowMatch[1].toLowerCase()} flow yesterday (${yesterdayKey}) as a separate day` });
-    } else {
-      const symptoms = extractWithLexicon(clause).symptoms;
-      if (symptoms.length > 0) {
-        push({ date: yesterdayKey, symptoms: [...symptoms], label: `${symptoms.join(" and ")} yesterday (${yesterdayKey}) as a separate day` });
-      }
+    const symptoms = extractWithLexicon(clause).symptoms;
+    if (flowMatch || symptoms.length > 0) {
+      const flow = flowMatch?.[1].toLowerCase();
+      const parts = [flow && `${flow} flow`, symptoms.length > 0 && symptoms.join(" and ")].filter(Boolean);
+      push({ date: yesterdayKey, ...flow ? { flow } : {}, ...symptoms.length > 0 ? { symptoms: [...symptoms] } : {}, label: `${parts.join(" with ")} yesterday (${yesterdayKey}) as a separate day` });
     }
   }
   COVERAGE_DATE_RE.lastIndex = 0;
@@ -3757,7 +3762,8 @@ function factIsPlaced(fact, entries, events) {
   if (fact.eventNoun) {
     return events.some((e) => e.date === fact.date && (e.title || "").toLowerCase().includes(fact.eventNoun));
   }
-  return entries.some((e) => (e.date === fact.date || e.endDate != null && e.endDate === fact.date) && (!fact.flow || e.flow === fact.flow) && (!fact.symptoms?.length || fact.symptoms.every((sym) => (e.symptoms || []).includes(sym))));
+  const symptomKey = (value) => String(value).toLowerCase().replace(/\([^)]*\)/g, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  return entries.some((e) => (e.date === fact.date || e.endDate != null && e.endDate === fact.date) && (!fact.flow || e.flow === fact.flow) && (!fact.symptoms?.length || fact.symptoms.every((sym) => (e.symptoms || []).some((saved) => symptomKey(saved) === symptomKey(sym)))));
 }
 function ensureFactCoverageDisclosure(result, userPrompt, today) {
   if (!result || typeof result.message !== "string") return withIntent(result, userPrompt);
@@ -3975,6 +3981,20 @@ async function runModelAgent(userPrompt, context = {}, conversationHistory = [])
     status: "pending"
   });
   const fallbackResult = parseLocally(userPrompt, today, context);
+  const safeEntryCandidates = fallbackResult.entries?.length ? [...fallbackResult.entries] : fallbackResult.entry ? [fallbackResult.entry] : [];
+  for (const fact of findStatedDatedFacts(userPrompt, today)) {
+    if (fact.eventNoun || fact.multiDateOnly || !fact.flow && !fact.symptoms?.length) continue;
+    const existing = safeEntryCandidates.find((entry) => entry.date === fact.date);
+    if (existing) {
+      if (!existing.flow && fact.flow) existing.flow = fact.flow;
+      existing.symptoms = [.../* @__PURE__ */ new Set([...existing.symptoms || [], ...fact.symptoms || []])];
+      continue;
+    }
+    safeEntryCandidates.push({ date: fact.date, flow: fact.flow || null, symptoms: [...fact.symptoms || []], mood: null, energy: null, sleep: null, notes: userPrompt, isApproximate: false, landmarkName: null, kind: "daily_log", slipId: `slip-${fact.date}-daily_log` });
+  }
+  const safeEventCandidates = fallbackResult.plannedEvents || [];
+  const usedSafeEntries = /* @__PURE__ */ new Set();
+  let droppedUntraceableModelData = false;
   const namedEventTargets = findReferencedEvents(userPrompt, context.events || []);
   if (classifyMessageIntent(userPrompt) === "correction" && namedEventTargets.length > 0) {
     const eventCorrection = parseLocally(userPrompt, today, {
@@ -4093,7 +4113,7 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
   let replacedViaCorrection = false;
   const structuredEntries = [];
   const backfillShape = extractBackfillDates(userPrompt, today);
-  const collectBackfillEntries = backfillShape !== null && backfillShape.seeds.length > 0;
+  const collectBackfillEntries = backfillShape !== null && backfillShape.seeds.length > 0 || safeEntryCandidates.length > 1;
   let planOverlaps = void 0;
   let needsClarification = false;
   let clarificationQuestion = null;
@@ -4266,25 +4286,20 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
           toolResponseContent = JSON.stringify(searchRes);
         } else if (fnName === "manage_calendar_events") {
           const action = fnArgs.action || "list";
-          if (action === "add" && fnArgs.date) {
-            const cleanTitle = sanitizeEventTitle(fnArgs.title || "Event");
-            activityTrail.push({
-              step: "Calendar Assistant",
-              detail: `Added event "${cleanTitle}" on ${fnArgs.date}`,
-              status: "done"
-            });
-            livePlannedEvents.push({
-              title: cleanTitle,
-              date: fnArgs.date,
-              ...fnArgs.endDate ? { endDate: fnArgs.endDate } : {}
-            });
-            toolResultObj = { success: true, added: { title: cleanTitle, date: fnArgs.date } };
+          if (action === "add") {
+            const candidate = safeEventCandidates.find((event) => event.date === fnArgs.date && sanitizeEventTitle(fnArgs.title || "").toLowerCase() === sanitizeEventTitle(event.title).toLowerCase()) || (safeEventCandidates.length === 1 ? safeEventCandidates[0] : null);
+            if (!candidate) {
+              droppedUntraceableModelData = true;
+              toolResultObj = { success: false, error: "I could not verify this event from the current message, so nothing was prepared." };
+            } else {
+              if (String(fnArgs.title || "").trim().toLowerCase() !== candidate.title.toLowerCase() || fnArgs.date !== candidate.date) droppedUntraceableModelData = true;
+              const cleanTitle = sanitizeEventTitle(candidate.title);
+              activityTrail.push({ step: "Calendar Assistant", detail: 'Prepared event "' + cleanTitle + '" on ' + candidate.date, status: "done" });
+              livePlannedEvents.push({ title: cleanTitle, date: candidate.date, ...candidate.time ? { time: candidate.time } : {}, ...candidate.endDate ? { endDate: candidate.endDate } : {} });
+              toolResultObj = { success: true, added: { title: cleanTitle, date: candidate.date, ...candidate.time ? { time: candidate.time } : {} } };
+            }
           } else if (action === "delete") {
-            activityTrail.push({
-              step: "Calendar Assistant",
-              detail: `Requested deletion for "${fnArgs.title || fnArgs.id}"`,
-              status: "done"
-            });
+            activityTrail.push({ step: "Calendar Assistant", detail: 'Requested deletion for "' + (fnArgs.title || fnArgs.id) + '"', status: "done" });
             toolResultObj = { success: true, requestedDeletion: fnArgs.title || fnArgs.id };
           } else {
             toolResultObj = { events: context.events || context.matchedEvents || [] };
@@ -4350,43 +4365,62 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
           };
           toolResponseContent = JSON.stringify(toolResultObj);
         } else if (fnName === "check_overlap") {
-          activityTrail.push({
-            step: "Plan Around It",
-            detail: `Evaluating cycle overlap for ${fnArgs.events?.length || 0} events`,
-            status: "done"
-          });
-          const badEvent = (fnArgs.events || []).find((e) => !e || typeof e.date !== "string" || !isValidDateKey(e.date));
-          if (badEvent) {
-            toolResultObj = { error: "Invalid event date: expected YYYY-MM-DD." };
-            toolResponseContent = JSON.stringify(toolResultObj);
+          const rawEvents = safeEventCandidates.map((event) => ({ title: event.title, date: event.date, ...event.time ? { time: event.time } : {}, ...event.endDate ? { endDate: event.endDate } : {} }));
+          if (!rawEvents.length || rawEvents.some((event) => !isValidDateKey(event.date))) {
+            droppedUntraceableModelData = true;
+            toolResultObj = { error: "I could not verify a planned event from the current message, so nothing was prepared." };
+          } else {
+            const overlaps = evaluateContextOverlaps(rawEvents.map((event) => ({ name: event.title, date: event.date, ...event.endDate ? { endDate: event.endDate } : {} })), context, today);
+            planOverlaps = overlaps;
+            livePlannedEvents = rawEvents;
+            toolResultObj = { overlaps };
           }
-          const overlaps = badEvent ? [] : evaluateContextOverlaps(fnArgs.events || [], context, today);
-          planOverlaps = overlaps;
-          const rawEvents = (fnArgs.events || []).filter((e) => e && typeof e.date === "string" && isValidDateKey(e.date));
-          livePlannedEvents = rawEvents.map((e) => ({ title: sanitizeEventTitle(e.name || e.title || "Event"), date: e.date, ...e.endDate && e.endDate !== e.date ? { endDate: e.endDate } : {} }));
-          toolResultObj = { overlaps };
           toolResponseContent = JSON.stringify(toolResultObj);
         } else if (fnName === "log_entry") {
-          const validationError = validateEntryArgs(fnArgs, today);
-          if (validationError) {
-            toolResultObj = { error: validationError };
+          if (safeEntryCandidates.length === 0 && ["period_started", "period_ended", "daily_log"].includes(String(fnArgs.kind || "")) && !isQuestionOrInquiry(userPrompt) && !new RegExp("\\b(" + BACKFILL_EVENT_NOUNS + ")\\b", "i").test(userPrompt)) {
+            const statedDate = resolveDateExpression(userPrompt, today, context.landmarkPacks);
+            if (statedDate.date && !statedDate.needsClarification && statedDate.date <= today && fnArgs.date === statedDate.date) {
+              safeEntryCandidates.push({ date: statedDate.date, flow: null, symptoms: [], mood: null, energy: null, sleep: null, notes: userPrompt, isApproximate: false, landmarkName: null, kind: fnArgs.kind, slipId: `slip-${statedDate.date}-${fnArgs.kind}` });
+            }
+          }
+          const candidateIndex = safeEntryCandidates.findIndex((entry, index) => !usedSafeEntries.has(index) && entry.date === fnArgs.date);
+          const selectedIndex = candidateIndex >= 0 ? candidateIndex : safeEntryCandidates.length === 1 && !usedSafeEntries.has(0) ? 0 : -1;
+          const sourceEntry = selectedIndex >= 0 ? safeEntryCandidates[selectedIndex] : null;
+          if (!sourceEntry) {
+            droppedUntraceableModelData = true;
+            toolResultObj = { success: false, error: "I could not verify a log from the current message, so nothing was prepared." };
           } else {
-            activityTrail.push({ step: "Structured Entry", detail: `Prepared log for ${fnArgs.date}`, status: "done" });
-            structuredEntry = {
-              date: fnArgs.date || today,
-              endDate: fnArgs.endDate || null,
-              flow: fnArgs.flow || null,
-              symptoms: (fnArgs.symptoms || []).map((s) => registerOrFindSymptom(s)),
-              mood: fnArgs.mood || null,
-              energy: fnArgs.energy ?? null,
-              sleep: fnArgs.sleep ?? null,
-              notes: fnArgs.notes || null,
-              isApproximate: fnArgs.isApproximate || false,
-              landmarkName: fnArgs.landmarkName || null,
-              kind: fnArgs.kind || "daily_log"
-            };
-            toolResultObj = { success: true, entry: structuredEntry };
-            structuredEntries.push(structuredEntry);
+            usedSafeEntries.add(selectedIndex);
+            const modelSymptoms = Array.isArray(fnArgs.symptoms) ? fnArgs.symptoms : [];
+            const symptomKey = (value) => String(value).toLowerCase().replace(/\([^)]*\)/g, "").replace(/_/g, " ").replace(/\s+/g, " ").trim();
+            const userSupportedSymptoms = [...new Set(safeEntryCandidates.flatMap((entry) => entry.symptoms || []).map(symptomKey))];
+            const untraceableSymptom = modelSymptoms.some((sym) => !userSupportedSymptoms.includes(symptomKey(sym)));
+            const dateIsSupported = safeEntryCandidates.some((entry) => entry.date === fnArgs.date);
+            const flowIsSupported = !fnArgs.flow || safeEntryCandidates.some((entry) => entry.flow === fnArgs.flow);
+            const kindIsSupported = !fnArgs.kind || safeEntryCandidates.some((entry) => entry.kind === fnArgs.kind);
+            if (untraceableSymptom || !dateIsSupported || !flowIsSupported || !kindIsSupported || (fnArgs.endDate || null) !== null && !safeEntryCandidates.some((entry) => entry.endDate === fnArgs.endDate)) droppedUntraceableModelData = true;
+            fnArgs = { ...fnArgs, date: sourceEntry.date, endDate: sourceEntry.endDate, flow: sourceEntry.flow, symptoms: sourceEntry.symptoms, mood: sourceEntry.mood, energy: sourceEntry.energy, sleep: sourceEntry.sleep, notes: userPrompt, isApproximate: sourceEntry.isApproximate, landmarkName: sourceEntry.landmarkName, kind: sourceEntry.kind };
+            const validationError = validateEntryArgs(fnArgs, today);
+            if (validationError) {
+              toolResultObj = { error: validationError };
+            } else {
+              activityTrail.push({ step: "Structured Entry", detail: "Prepared log for " + fnArgs.date, status: "done" });
+              structuredEntry = {
+                date: sourceEntry.date,
+                endDate: sourceEntry.endDate || null,
+                flow: sourceEntry.flow || null,
+                symptoms: sourceEntry.symptoms.map((symptom) => registerOrFindSymptom(symptom)),
+                mood: sourceEntry.mood || null,
+                energy: sourceEntry.energy ?? null,
+                sleep: sourceEntry.sleep ?? null,
+                notes: userPrompt,
+                isApproximate: sourceEntry.isApproximate || false,
+                landmarkName: sourceEntry.landmarkName || null,
+                kind: sourceEntry.kind || "daily_log"
+              };
+              toolResultObj = { success: true, entry: structuredEntry };
+              structuredEntries.push(structuredEntry);
+            }
           }
           toolResponseContent = JSON.stringify(toolResultObj);
         } else if (fnName === "update_entry") {
@@ -4394,10 +4428,14 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
           if (!entryToPatch) {
             toolResultObj = { success: false, error: "No pending slip to update" };
           } else {
-            const patched = applyModelPatch(entryToPatch, fnArgs, today);
-            if (patched.error) toolResultObj = { error: patched.error };
-            else {
-              structuredEntry = patched.entry;
+            const safeCorrection = fallbackResult.entry && fallbackResult.replacesExisting ? fallbackResult.entry : null;
+            if (!safeCorrection) {
+              droppedUntraceableModelData = true;
+              toolResultObj = { success: false, error: "I could not verify this correction from the current message." };
+            } else {
+              const modelSymptoms = [...fnArgs.symptoms_add || [], ...fnArgs.addSymptoms || []];
+              if (modelSymptoms.some((sym) => !safeCorrection.symptoms.includes(sym))) droppedUntraceableModelData = true;
+              structuredEntry = safeCorrection;
               replacedViaCorrection = true;
               if (entryToPatch !== context.pendingEntry) structuredEntry = { ...structuredEntry, editsSavedEntry: true };
               toolResultObj = { success: true, entry: structuredEntry };
@@ -4493,6 +4531,14 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
             cargs = {};
           }
           if (!call.function || call.function.name !== "log_entry") continue;
+          const safeCorrection = fallbackResult.entry || null;
+          if (!safeCorrection) {
+            droppedUntraceableModelData = true;
+            continue;
+          }
+          const modelSymptoms = Array.isArray(cargs.symptoms) ? cargs.symptoms : [];
+          if (modelSymptoms.some((sym) => !safeCorrection.symptoms.includes(sym))) droppedUntraceableModelData = true;
+          cargs = { ...cargs, date: safeCorrection.date, endDate: safeCorrection.endDate, flow: safeCorrection.flow, symptoms: safeCorrection.symptoms, mood: safeCorrection.mood, energy: safeCorrection.energy, sleep: safeCorrection.sleep, notes: userPrompt, kind: safeCorrection.kind };
           const verr = validateEntryArgs(cargs, today);
           if (verr) {
             toolCallsRecorded.push({ id: call.id || "call_corrective", toolName: "log_entry", args: cargs, result: { error: verr }, latencyMs: Date.now() - callStart, model, executedBy: "meta-model" });
@@ -4597,6 +4643,12 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
       finalMessage = "The live AI answered without preparing a slip, so I prepared this one on your device from what you said. Please review and confirm below \u2014 nothing is saved until you do.";
       activityTrail.push({ step: "Slip Recovery", detail: "Model returned prose only; on-device slip prepared from the same message", status: "done" });
     }
+    if (droppedUntraceableModelData) finalMessage = (finalMessage.trim() + " I ignored details I could not verify from this message.").trim();
+    const authoritativeEvents = [...livePlannedEvents];
+    for (const event of safeEventCandidates) {
+      if (!authoritativeEvents.some((saved) => sanitizeEventTitle(saved.title).toLowerCase() === sanitizeEventTitle(event.title).toLowerCase() && saved.date === event.date)) authoritativeEvents.push(event);
+    }
+    const authoritativeOverlaps = planOverlaps?.length ? planOverlaps : authoritativeEvents.length ? evaluateContextOverlaps(authoritativeEvents.map((event) => ({ name: event.title, date: event.date, ...event.endDate ? { endDate: event.endDate } : {} })), context, today) : planOverlaps;
     return withUnsupportedTimeDisclosure(ensureFactCoverageDisclosure({
       message: finalMessage,
       entry: collectBackfillEntries && structuredEntries.length > 0 ? structuredEntries[0] : structuredEntry,
@@ -4606,8 +4658,8 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
       clarificationQuestion,
       activityTrail,
       toolCalls: toolCallsRecorded,
-      planOverlaps,
-      plannedEvents: livePlannedEvents.length > 0 ? livePlannedEvents : planOverlaps?.length ? planOverlaps.map((o) => ({ title: o.name, date: o.eventDate })) : void 0,
+      planOverlaps: authoritativeOverlaps,
+      plannedEvents: authoritativeEvents.length > 0 ? authoritativeEvents : void 0,
       mode: "live",
       modeReason: null,
       usedPersonalAnchor: usedPersonalAnchorLive
@@ -4759,24 +4811,6 @@ function validateEntryArgs(args, today) {
   for (const list of symptomLists) if (list !== void 0 && (!Array.isArray(list) || list.some((s) => typeof s !== "string" || !s.trim()))) return "Invalid symptoms: expected array of symptom strings.";
   return null;
 }
-function applyModelPatch(pending, patch, today) {
-  const err = validateEntryArgs(patch, today);
-  if (err) return { error: err };
-  const updated = { ...pending, symptoms: [...pending.symptoms] };
-  if (patch.date) updated.date = patch.date;
-  if (patch.flow !== void 0) updated.flow = patch.flow;
-  if (patch.kind) updated.kind = patch.kind;
-  if (patch.mood !== void 0) updated.mood = patch.mood;
-  if (patch.energy !== void 0) updated.energy = patch.energy;
-  if (patch.sleep !== void 0) updated.sleep = patch.sleep;
-  if (patch.endDate !== void 0) updated.endDate = patch.endDate;
-  if (patch.notes !== void 0) updated.notes = patch.notes;
-  const add = patch.symptoms_add || patch.addSymptoms || [];
-  const remove = patch.symptoms_remove || patch.removeSymptoms || [];
-  for (const s of add) if (!updated.symptoms.includes(s)) updated.symptoms.push(s);
-  updated.symptoms = updated.symptoms.filter((s) => !remove.includes(s));
-  return { entry: updated };
-}
 function entryDateMatchesLandmark(lm, date) {
   if (!date) return false;
   if (lm.resolvedDate === date) return true;
@@ -4799,7 +4833,7 @@ function findMatchedEvent(text, matched) {
 }
 var BACKFILL_MAX_ENTRIES = 12;
 var BACKFILL_MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sep|sept|oct|nov|dec";
-var BACKFILL_EVENT_NOUNS = "exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|birthday|anniversary|deadline|meeting|travel|holiday|shaadi|sangeet";
+var BACKFILL_EVENT_NOUNS = "exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|class|session|lesson|seminar|birthday|anniversary|deadline|meeting|travel|holiday|shaadi|sangeet";
 var BACKFILL_NUMBER_WORDS = {
   one: 1,
   two: 2,
@@ -5180,7 +5214,7 @@ function withUnsupportedTimeDisclosure(result, text) {
       const scores = clauses.map((clause) => ({ clause, score: titleWords.filter((w) => clause.toLowerCase().includes(w)).length }));
       const best = Math.max(...scores.map((item) => item.score));
       const matching = scores.filter((item) => item.score > 0 && item.score === best).map((item) => item.clause);
-      const clock = parseEventTime(matching.length === 1 ? matching[0] : result.plannedEvents.length === 1 ? text : "");
+      const clock = parseEventTime(result.plannedEvents.length === 1 ? text : matching.length ? matching.join(" ") : "");
       return clock ? { ...event, time: clock } : event;
     });
     const times = [...new Set(events.map((e) => displayEventTime(e.time)).filter(Boolean))];
@@ -5772,7 +5806,8 @@ function parseLocallyCore(text, today, context) {
       return resumed;
     }
   }
-  const hasPendingSlip = !!context.pendingEntry || (context.pendingEntries || []).length > 0;
+  const explicitCalendarPlanRequest = /\b(?:add|schedule|book|create|plan|put\s+down|set\s+up)\b/i.test(text) && /\b(?:exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|meeting|appointment|birthday|anniversary|concert|class|session|lesson|seminar|event)\b/i.test(text) && /\b(?:today|tomorrow|yesterday|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|20\d{2}-\d{2}-\d{2})\b/i.test(text);
+  const hasPendingSlip = !explicitCalendarPlanRequest && (!!context.pendingEntry || (context.pendingEntries || []).length > 0);
   const hasPendingEvent = (context.pendingEvents || []).length > 0;
   if (!hasPendingSlip && !hasPendingEvent && !hasAnyLoggingOrPlanningCue(text)) {
     const q = "I didn't catch anything I can log from that \u2014 try something like 'period started yesterday, medium flow'.";
@@ -5850,10 +5885,17 @@ function parseLocallyCore(text, today, context) {
   const isExplicitCorrection = /^\s*no[,.!?\s]/i.test(text) || /\bactually\b/i.test(text) || /\bmake it\b/i.test(text) || /\bchange\s+(?:the\s+)?(?:date|flow|mood|energy|it|to)\b/i.test(text) || /\b(?:add|remove|delete)\b/i.test(text) || /\balso had\b/i.test(text) || /\bset\s+(?:the\s+)?date\b/i.test(text) || /\b(?:none|spotting|light|medium|heavy)\s*,?\s*(?:and\s+)?not\s+(?:none|spotting|light|medium|heavy)\b/i.test(text) || /\bnot\s+(?:none|spotting|light|medium|heavy)\b/i.test(text) || /\bi\s+meant\b/i.test(text) || /\b(?:move|shift|reschedule|push|bring)\b[^.?!]{0,80}\b(?:to|earlier|later|before|after|back|forward)\b/i.test(text) || /\b(?:one|a|1)\s+day\s+(?:earlier|later|before|after)\b/i.test(text) || /\bno\s+wait\b/i.test(text) || /\b(?:wait|instead|rather)\b/i.test(text);
   const hasEventCorrectionCue = /^\s*no[,.!?\s]/i.test(text) || /\b(?:actually|correct|correction|update|edit|i\s+meant|instead|rather|wait)\b/i.test(text) || /\b(?:change|move|shift|reschedule|push|bring)\b[^.?!]{0,80}\b(?:to|earlier|later|before|after|back|forward|the)\b/i.test(text) || /\b(?:one|a|1)\s+day\s+(?:earlier|later|before|after)\b/i.test(text) || /\b(?:on|not)\s+the\s+\d{1,2}(?:st|nd|rd|th)?\b/i.test(text);
   const pendingEventPool = [...context.pendingEvents || [], ...context.events || []].filter((event, i, all) => all.findIndex((other) => event.id ? other.id === event.id : other.title === event.title && other.date === event.date) === i);
-  if (hasEventCorrectionCue && !context.pendingEntry && pendingEventPool.length > 0) {
+  const eventCorrectionIntent = hasEventCorrectionCue && pendingEventPool.length > 0 && (referencedEvents(normalizeSpeech(text), pendingEventPool).length > 0 || recentEventReferences(pendingEventPool, context.conversationHistory || [], context.previousAssistantMessage).length > 0) && extractWithLexicon(text).symptoms.length === 0 && !/\b(?:period|flow|bleeding|spotting|entry|log|note)\b/i.test(text);
+  if (hasEventCorrectionCue && (!context.pendingEntry || eventCorrectionIntent) && pendingEventPool.length > 0) {
     const titleHits = referencedEvents(normalizeSpeech(text), pendingEventPool);
     const historyHits = recentEventReferences(pendingEventPool, context.conversationHistory || [], context.previousAssistantMessage);
-    const candidates = titleHits.length > 0 ? titleHits : historyHits.length > 0 ? historyHits : context.pendingEvents?.length ? context.pendingEvents : pendingEventPool;
+    let candidates = titleHits.length > 0 ? titleHits : historyHits.length > 0 ? historyHits : context.pendingEvents?.length ? context.pendingEvents : pendingEventPool;
+    const sourcePhrase = text.split(/\bto\b/i)[0];
+    const sourceDate = resolveUpcomingCalendarDate(sourcePhrase, today, context.landmarkPacks).date;
+    if (sourceDate) {
+      const dateHits = candidates.filter((event) => event.date === sourceDate);
+      if (dateHits.length) candidates = dateHits;
+    }
     if (candidates.length !== 1) {
       const list = candidates.slice(0, 6).map((event) => `"${event.title}" on ${shortDateLabel(event.date)}`).join(", ");
       const q = `Which event should I change? ${list}.`;
@@ -5952,7 +5994,7 @@ function parseLocallyCore(text, today, context) {
   const namedDate = (isExplicitCorrection || lastEntryMentioned || hasCorrectionVerb) && !context.pendingEntry ? namesNonTodayDate(text, today, context.landmarkPacks) : null;
   const mentionsToday = /\b(today|tonight|this morning|right now)\b/i.test(text);
   const todayOnlyStatement = mentionsToday && !namedDate && !lastEntryMentioned;
-  let targetSlip = context.pendingEntry ?? null;
+  let targetSlip = explicitCalendarPlanRequest ? null : context.pendingEntry ?? null;
   let namedDateMatched = false;
   if (!targetSlip && (isExplicitCorrection || lastEntryMentioned || hasCorrectionVerb && namedDate) && !todayOnlyStatement) {
     if (namedDate) {
@@ -6062,6 +6104,10 @@ function parseLocallyCore(text, today, context) {
     "marathon",
     "race",
     "appointment",
+    "class",
+    "session",
+    "lesson",
+    "seminar",
     "shaadi",
     "sangeet"
   ];
@@ -6164,18 +6210,22 @@ function parseLocallyCore(text, today, context) {
       const localSentence = text.slice(sentenceStart, sentenceEnd);
       const clauseBeforeDate = text.slice(Math.max(prevEnd, sentenceStart), m.index);
       prevEnd = m.index + rawDate.length;
-      const hasEventNounInClauseOrSentence = /\b(exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|birthday|anniversary|deadline|meeting|travel|holiday|plan|planning|shaadi|sangeet)\b/i.test(localSentence);
+      const hasEventNounInClauseOrSentence = /\b(exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|class|session|lesson|seminar|birthday|anniversary|deadline|meeting|travel|holiday|plan|planning|shaadi|sangeet)\b/i.test(localSentence);
       const hasCycleOrSymptomInSentence = /\b(period|periods|flow|spotting|bled|bleed|bleeding|menstruat\w*|cramps?|headaches?|nausea|fatigue|bloating|backache|back pain|tender breasts|mood|acne|insomnia|cravings|diarrhea|constipation|dizziness|hot flashes)\b/i.test(localSentence);
       const cleanedCandidate = cleanTitle(clauseBeforeDate);
       if (!hasEventNounInClauseOrSentence && (cleanedCandidate === "" || hasCycleOrSymptomInSentence || /^(?:to|from|and|on|at|until|till)$/i.test(cleanedCandidate))) continue;
-      if (/\b(period|periods|flow|spotting|bled|bleed|bleeding|menstruat\w*)/i.test(clauseBeforeDate) && !/\b(exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|birthday|anniversary|deadline|meeting|travel|holiday|shaadi|sangeet)\b/i.test(clauseBeforeDate)) continue;
+      if (/\b(period|periods|flow|spotting|bled|bleed|bleeding|menstruat\w*)/i.test(clauseBeforeDate) && !/\b(exam|wedding|trip|interview|party|flight|vacation|marathon|race|conference|presentation|dinner|event|appointment|class|session|lesson|seminar|birthday|anniversary|deadline|meeting|travel|holiday|shaadi|sangeet)\b/i.test(clauseBeforeDate)) continue;
       const title = sanitizeEventTitle(focusNounTitle(cleanedCandidate || "Event", localSentence));
       if (!resolvedDate || !isValidDateKey(resolvedDate)) {
         planDateInvalid = true;
         continue;
       }
-      planDateSpans.push({ index: m.index, length: rawDate.length });
-      eventMatches.push({ name: title, date: resolvedDate });
+      const trailingRange = text.slice(m.index + rawDate.length).match(/^\s*(?:to|till|through|until)\s+((?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\s+\d{1,2}(?:st|nd|rd|th)?|\d{1,2}(?:st|nd|rd|th)?\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?))/i);
+      const rangeEnd = trailingRange ? resolveUpcomingCalendarDate(trailingRange[1], today, context.landmarkPacks).date : null;
+      const dateSpanLength = rawDate.length + (trailingRange?.[0].length || 0);
+      planDateSpans.push({ index: m.index, length: dateSpanLength });
+      if (trailingRange) rangeSpans.push({ index: m.index, length: dateSpanLength });
+      eventMatches.push({ name: title, date: resolvedDate, ...rangeEnd && rangeEnd >= resolvedDate ? { endDate: rangeEnd } : {} });
     }
     if (eventMatches.length === 0 && !isQuestionOrInquiry(text)) {
       const command = text.match(/^\s*(?:please\s+)?(?:can\s+you\s+|could\s+you\s+)?(?:schedule|add|create|book|plan|put\s+down|record)\s+(.+)$/i);

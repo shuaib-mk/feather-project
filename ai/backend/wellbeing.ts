@@ -4,7 +4,7 @@
 export function wellbeingAnswer(text: string): string | null {
   if (/\b(?:diagnos\w*|pregnan\w*|fertil\w*|ovulat\w*|contracept\w*|medicin\w*|medicat\w*|dosage|pills?|normal|abnormal|pcos|infection|ibuprofen|paracetamol|painkillers?)\b/i.test(text)) return null;
   if (/\b(?:log|record|save|note)\b/i.test(text)) return null;
-  const asksComfort = /\b(?:what\s+(?:should|can|could|do)\s+i\s+do|how\s+(?:can|could|do)\s+i\s+(?:cope|manage|ease)|help\s+me\s+(?:cope|manage))\b/i.test(text);
+  const asksComfort = /\b(?:what\s+(?:should|can|could|do)\s+i\s+do|how\s+(?:can|could|do)\s+i\s+(?:cope|manage|ease)|help\s+me\s+(?:cope|manage)|(?:any\s+)?(?:tips?|advice|suggestions?|ideas)|what\s+helps?)\b/i.test(text);
   if (asksComfort && /\b(?:cramps?|period\s+pain)\b/i.test(text)) {
     return 'A warm bath or a wrapped heat pad may help with period cramps; try gentle movement if comfortable. See a doctor if the pain is severe, worsening, or disrupting your day. I haven’t logged anything.';
   }

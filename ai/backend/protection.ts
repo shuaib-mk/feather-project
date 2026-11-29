@@ -3,7 +3,7 @@ import { todayLocal } from "../../client/src/lib/localDate";
 // Protects API credits and infrastructure against abuse, crawlers, and runaway loops.
 
 export interface ProtectionOptions {
-  endpointName: "agent" | "transcribe" | "vision" | "health";
+  endpointName: "agent" | "transcribe" | "vision" | "health" | "test-connection";
   maxBodyBytes?: number;
   maxTextChars?: number;
   maxAudioSeconds?: number;

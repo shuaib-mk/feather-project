@@ -2,6 +2,8 @@ import React, { type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { useCycle } from "../context/CycleContext";
+import { useVoiceThread } from "../context/VoiceThreadContext";
+import { clearPersistentChat } from "../lib/chatPersistence";
 import { isDemoActive as isDemoModeActive, resetDemoData, isStorageVolatile } from "../lib/demoMode";
 import { useDiscreetMode } from "../lib/discreetMode";
 import { lastVaultLoadProblem } from "../cycleStorage";
@@ -12,6 +14,7 @@ interface AppLayoutProps {
 
 export function AppLayout({ children }: AppLayoutProps) {
   const location = useLocation();
+  const { clearThread } = useVoiceThread();
   const isVoicePage = location.pathname === "/voice";
   const {
     showOverdueBanner,
@@ -105,7 +108,7 @@ export function AppLayout({ children }: AppLayoutProps) {
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={() => { resetDemoData(); refreshData(); window.dispatchEvent(new CustomEvent("feather_events_changed")); }}
+                  onClick={() => { resetDemoData(); clearThread(); clearPersistentChat(); refreshData(); window.dispatchEvent(new CustomEvent("feather_events_changed")); }}
                   className="rounded-full px-3 py-1.5 font-sans text-xs text-violet-800 hover:bg-white/80 cursor-pointer min-h-[36px]"
                   data-testid="reset-demo"
                 >

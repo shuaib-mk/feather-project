@@ -163,7 +163,7 @@ export function buildOwnDataAnswer(text: string, ctx: OwnDataContext): OwnDataRe
       if (log?.symptoms?.length) parts.push(log.symptoms.map(symLabel).join(", "));
       if (log?.mood) parts.push(`mood: ${log.mood}`);
       if (log?.energy != null) parts.push(`energy: ${log.energy}`);
-      if (log?.notes) parts.push(log.notes);
+      // Raw free-text notes may contain unrelated or sensitive detail; summarize structured fields only.
       return `${label(date)}${parts.length ? `: ${parts.join("; ")}` : ""}`;
     });
     return { kind: "own_data_answer", message: `Logged ${window.label}: ${details.join("; ")}.`, usedLiveModel: false };
