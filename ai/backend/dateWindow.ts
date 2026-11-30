@@ -10,6 +10,14 @@ export interface DateWindow {
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const shortDate = (key: string) => `${SHORT_MONTHS[Number(key.slice(5, 7)) - 1]} ${Number(key.slice(8, 10))}`;
 
+/** Monday through Sunday of the next calendar week (never a rolling 7-day span). */
+export function nextCalendarWeek(today: string): { start: string; end: string } {
+  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
+  const daysUntilNextMonday = weekday === 1 ? 7 : (8 - weekday) % 7;
+  const start = addDaysToKey(today, daysUntilNextMonday);
+  return { start, end: addDaysToKey(start, 6) };
+}
+
 const MONTHS: Record<string, number> = {
   january: 1, jan: 1, february: 2, feb: 2, march: 3, mar: 3,
   april: 4, apr: 4, may: 5, june: 6, jun: 6, july: 7, jul: 7,
@@ -35,6 +43,9 @@ export function resolveDateWindow(text: string, today: string): DateWindow | nul
 
   const futureWeek = norm.match(/\b(next|coming|upcoming)\s+(?:seven\s+days|7\s+days|week)\b/i);
   if (futureWeek) {
+    if (futureWeek[1].toLowerCase() === "next" && futureWeek[0].toLowerCase().endsWith("week")) {
+      return { ...nextCalendarWeek(today), label: "next week" };
+    }
     return { start: addDaysToKey(today, 1), end: addDaysToKey(today, 7), label: futureWeek[1].toLowerCase() === "next" ? "next week" : "in the coming week" };
   }
   if (/\b(?:last|previous|past)\s+(?:seven\s+days|7\s+days|week)\b/i.test(norm)) {

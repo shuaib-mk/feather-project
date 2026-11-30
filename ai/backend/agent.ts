@@ -890,8 +890,8 @@ export function resolveAuthoritativeDecision(text: string, context: AgentContext
     }
     return { ...result, mode: "offline", modeReason: "Calendar intent resolved or clarified on device; model cannot change its type", usedLiveModel: false };
   }
-  const decisive = result.plannedEvents?.length || (result as any).multiIntent || result.kind === 'own_data_answer' || result.replacesExisting || result.discardedSlip || (result as any).eventDeletion || result.responseType === 'conversation' || wellbeingAnswer(text) || isHesitation(text);
   const correction = classifyMessageIntent(text) === 'correction' || Boolean(context.openQuestion);
+  const decisive = result.plannedEvents?.length || (result as any).multiIntent || result.kind === 'own_data_answer' || result.replacesExisting || result.discardedSlip || (result as any).eventDeletion || result.responseType === 'conversation' || wellbeingAnswer(text) || isHesitation(text) || (correction && Boolean(explicitEventTarget(text)));
   if (!decisive && !(correction && result.needsClarification)) return null;
   return { ...result, message: previewMessage(result), mode: 'offline', modeReason: 'Resolved on device before model access', usedLiveModel: false };
 }
@@ -2913,6 +2913,29 @@ export function parseLocally(text: string, today: string, context: AgentContext)
   return withUnsupportedTimeDisclosure(second, text);
 }
 
+function explicitEventTarget(text: string): string | null {
+  if (/\bmake\b/i.test(text) && !/\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b/i.test(text)) return null;
+  const discoursePrefix = text.match(/^\s*(?:actually|wait|instead)\b\s*,?\s*(.+)$/i);
+  if (discoursePrefix) {
+    const rest = discoursePrefix[1];
+    const actionTarget = explicitEventTarget(rest);
+    if (actionTarget) return actionTarget;
+    const timePhrase = rest.match(/^(.+?)\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b/i);
+    if (timePhrase) {
+      const candidate = timePhrase[1].replace(/^(?:my|the|a|an)\s+/i, "").trim();
+      if (candidate && !/^(?:make\s+)?(?:it|this|that|the flow|my period)\b/i.test(candidate)) return candidate;
+    }
+  }
+  const match = text.match(/\b(?:move|shift|reschedule|change|update|edit|push|bring|make)\s+(?:(?:my|the|our|a|an)\s+)?(.+?)(?=\s+(?:to|from|for|on|at)\b|\s+\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b|[.!?]|$)/i);
+  const timePhrase = match ? null : text.match(/^\s*(.+?)\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b/i);
+  const rawTarget = match?.[1] || timePhrase?.[1];
+  if (!rawTarget) return null;
+  const target = rawTarget.trim().replace(/\s+(?:event|booking|appointment)$/i, "").trim();
+  if (!target || /^(?:(?:it|this|that|these|those|one|ones|them)\b.*|the other|that one|this one|my plans?|event|events|appointment|appointments|booking|bookings|calendar|plan|make\s+it(?:\s+.+)?|move\s+it|change\s+it)$/i.test(target)) return null;
+  if (/\b(?:period|flow|bleeding|spotting|entry|log|note|symptom|mood|energy)\b/i.test(target)) return null;
+  return target;
+}
+
 function parseLocallyCore(text: string, today: string, context: AgentContext): AgentResult {
   const startTime = Date.now();
   const lower = text.toLowerCase();
@@ -3369,21 +3392,42 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
   const hasEventCorrectionCue =
     /^\s*no[,.!?\s]/i.test(text) ||
     /\b(?:actually|correct|correction|update|edit|i\s+meant|instead|rather|wait)\b/i.test(text) ||
+    /\bmake\b(?=[^.?!]*\b(?:\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)|morning|afternoon|evening|night)\b)/i.test(text) ||
     /\b(?:change|move|shift|reschedule|push|bring)\b[^.?!]{0,80}\b(?:to|earlier|later|before|after|back|forward|the)\b/i.test(text) ||
     /\b(?:one|a|1)\s+day\s+(?:earlier|later|before|after)\b/i.test(text) ||
     /\b(?:on|not)\s+the\s+\d{1,2}(?:st|nd|rd|th)?\b/i.test(text);
   const pendingEventPool = [...(context.pendingEvents || []), ...(context.events || [])].filter((event, i, all) =>
     all.findIndex(other => event.id ? other.id === event.id : other.title === event.title && other.date === event.date) === i);
+  const explicitTarget = explicitEventTarget(text);
+  const explicitTargetHits = explicitTarget ? referencedEvents(explicitTarget, pendingEventPool) : [];
 
-  const eventCorrectionIntent = hasEventCorrectionCue && pendingEventPool.length > 0
-    && (referencedEvents(normalizeSpeech(text), pendingEventPool).length > 0
+  const eventCorrectionIntent = hasEventCorrectionCue
+    && (explicitTargetHits.length > 0 || Boolean(explicitTarget)
+      || (pendingEventPool.length > 0 && ((context.pendingEvents || []).length === 1
       || recentEventReferences(pendingEventPool, context.conversationHistory || [], context.previousAssistantMessage).length > 0)
+      )
+    )
     && extractWithLexicon(text).symptoms.length === 0
     && !/\b(?:period|flow|bleeding|spotting|entry|log|note)\b/i.test(text);
-  if (hasEventCorrectionCue && (!context.pendingEntry || eventCorrectionIntent) && pendingEventPool.length > 0) {
-    const titleHits = referencedEvents(normalizeSpeech(text), pendingEventPool);
+  if (hasEventCorrectionCue && (!context.pendingEntry || eventCorrectionIntent) && (pendingEventPool.length > 0 || explicitTarget)) {
+    // Match only the grammatical target phrase. Destination words such as
+    // "morning" must never steal a pronoun reference from conversation history.
+    const titleHits = explicitTargetHits;
     const historyHits = recentEventReferences(pendingEventPool, context.conversationHistory || [], context.previousAssistantMessage);
-    let candidates = titleHits.length > 0 ? titleHits : historyHits.length > 0 ? historyHits : context.pendingEvents?.length ? context.pendingEvents : pendingEventPool;
+    let candidates = titleHits.length > 0
+      ? titleHits
+      : explicitTarget
+        ? []
+        : historyHits.length > 0
+          ? historyHits
+          : context.pendingEvents?.length === 1
+            ? context.pendingEvents
+            : [];
+    if (explicitTarget && candidates.length === 0) {
+      const targetName = sanitizeEventTitle(explicitTarget) || explicitTarget;
+      const message = `I don't see a saved ${targetName} in your calendar, so nothing changed. Would you like me to add one?`;
+      return { message, entry: null, entries: [], plannedEvents: [], needsClarification: true, clarificationQuestion: message, activityTrail, toolCalls, ...offline };
+    }
     const sourcePhrase = text.split(/\bto\b/i)[0];
     const sourceDate = resolveUpcomingCalendarDate(sourcePhrase, today, context.landmarkPacks).date;
     if (sourceDate) {
@@ -3405,7 +3449,13 @@ function parseLocallyCore(text: string, today: string, context: AgentContext): A
       const updatedEvent = { ...targetEv, time: newTime };
       return withIntent({ message: `${updatedEvent.title} on ${shortDateLabel(updatedEvent.date)} at ${displayEventTime(newTime)}. Review the update below.`, plannedEvents: [updatedEvent], replacesExisting: true, entry: null, needsClarification: false, activityTrail, toolCalls, ...offline }, text);
     }
-    if (/\b(?:morning|afternoon|evening|night)\b/i.test(replacementText)) {
+    const dayPartDefault = replacementText.match(/\b(morning|afternoon|evening|night)\b/i)?.[1]?.toLowerCase();
+    if (dayPartDefault === "morning") {
+      const time = "09:00";
+      const updatedEvent = { ...targetEv, time };
+      return withIntent({ message: `${updatedEvent.title} on ${shortDateLabel(updatedEvent.date)} at ${displayEventTime(time)}. Review the update below.`, plannedEvents: [updatedEvent], replacesExisting: true, entry: null, needsClarification: false, activityTrail, toolCalls, ...offline }, text);
+    }
+    if (dayPartDefault) {
       const q = `What time should I use for "${targetEv.title}"?`;
       return { message: q, clarificationQuestion: q, needsClarification: true, entry: null, plannedEvents: [], activityTrail, toolCalls, ...offline };
     }

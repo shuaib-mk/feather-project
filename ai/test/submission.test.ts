@@ -7,6 +7,7 @@ import { buildOwnEventsAnswer } from '../backend/eventAnswers';
 import { buildOwnDataAnswer } from '../backend/ownDataAnswer';
 import { parseEventTime } from '../backend/eventTime';
 import { recentEventReferences } from '../backend/eventReference';
+import { resolveDateWindow } from '../backend/dateWindow';
 import { sendAgentMessage } from '../frontend/aiClient';
 import { buildSelectiveContext } from '../../client/src/lib/selectiveContext';
 import { loadEvents, saveEvents, upsertEvent } from '../../client/src/lib/events';
@@ -63,7 +64,8 @@ for (const text of ['heyyy', 'heyyy', 'heyyy', 'hmm']) {
 }
 const vague = parseLocally('Move that one to the morning', today, { currentDate: today, events, previousAssistantMessage: 'Your flight is on Jan 16.' });
 assert.match(vague.message, /flight/i);
-assert.ok(vague.needsClarification && !vague.entry);
+assert.equal(vague.plannedEvents?.[0]?.time, '09:00');
+assert.ok(!vague.needsClarification && !vague.entry);
 assert.equal(parseEventTime('at 12am'), '00:00');
 assert.equal(parseEventTime('at 12pm'), '12:00');
 for (const text of [
@@ -82,6 +84,53 @@ for (const text of [
 assert.equal(parseEventTime('7 in the morning'), '07:00');
 assert.equal(parseEventTime('yoga on the morning of Dec 5 at 7'), '07:00');
 assert.deepEqual(extractWithLexicon('my period started today').symptoms, []);
+const noFlight = resolveAuthoritativeDecision('move my flight to Jan 16', {
+  currentDate: '2026-11-30', events: [{ id: 'd', title: 'dentist appointment', date: '2026-12-10' }],
+});
+assert.match(noFlight?.message || '', /don't see a saved flight/i);
+assert.deepEqual(noFlight?.plannedEvents, []);
+assert.equal(noFlight?.entry, null);
+
+const seededFlight = { id: 'f', title: 'flight to Delhi', date: '2027-01-14', time: '10:00' };
+const flightMove = resolveAuthoritativeDecision('Move my Jan 14 flight to Jan 16', {
+  currentDate: '2026-11-30', events: [seededFlight],
+});
+assert.equal(flightMove?.plannedEvents?.[0]?.id, 'f');
+assert.equal(flightMove?.plannedEvents?.[0]?.date, '2027-01-16');
+assert.equal(flightMove?.plannedEvents?.length, 1);
+
+const pronounMove = resolveAuthoritativeDecision('Move it to the morning', {
+  currentDate: '2026-11-30',
+  events: [seededFlight, { id: 't', title: 'morning tennis practice', date: '2026-12-08', time: '08:00' }],
+  conversationHistory: [{ role: 'assistant', content: 'Your flight to Delhi is booked for Jan 14 at 10am.' }],
+});
+assert.equal(pronounMove?.plannedEvents?.[0]?.id, 'f');
+assert.equal(pronounMove?.plannedEvents?.[0]?.time, '09:00');
+assert.doesNotMatch(pronounMove?.message || '', /what time should i use/i);
+
+const week = resolveDateWindow("what's on next week?", '2026-11-30');
+assert.deepEqual(week && { start: week.start, end: week.end }, { start: '2026-12-07', end: '2026-12-13' });
+const nextWeekAnswer = buildOwnEventsAnswer("what's on next week?", {
+  today: '2026-11-30',
+  events: [
+    { title: 'choir rehearsal', date: '2026-12-07' },
+    { title: 'tennis practice', date: '2026-12-13' },
+    { title: 'driving lesson', date: '2026-12-14' },
+  ],
+});
+assert.match(nextWeekAnswer?.message || '', /choir rehearsal/i);
+assert.match(nextWeekAnswer?.message || '', /tennis practice/i);
+assert.doesNotMatch(nextWeekAnswer?.message || '', /driving lesson/i);
+
+for (const sentence of [
+  'Add a tennis practice on Dec 8 at 6pm',
+  'Schedule a choir rehearsal on Dec 9 at 7pm',
+  'Book a driving lesson for Dec 11 at 9am',
+]) {
+  const result = parseLocally(sentence, '2026-11-30', { currentDate: '2026-11-30' });
+  assert.ok(result.plannedEvents?.length, `${sentence} did not create a calendar proposal`);
+  assert.equal(result.entry, null, `${sentence} created an unrelated log`);
+}
 const recentFlight = recentEventReferences(
   [{ id: 'y', title: 'yoga class', date: '2026-12-05' }, { id: 'f', title: 'flight', date: '2027-01-16' }],
   [{ role: 'assistant', content: 'Your flight is on Jan 16.' }],

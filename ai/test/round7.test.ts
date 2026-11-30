@@ -46,7 +46,7 @@ for (const phrase of ["record fatigue today and tell me what's on tomorrow", 'lo
 const history = [{ role: 'user', content: 'When is my flight?' }, { role: 'assistant', content: 'Your flight leaves January 16.' }];
 const s = buildSelectiveContext({ ...base, promptText: 'shift it to the morning', conversationHistory: history, previousAssistantMessage: history[1].content });
 const r = await runLavenderAgent('shift it to the morning', { ...s.context, previousAssistantMessage: history[1].content }, history as any);
-assert.match(r.message, /time.*Flight/i); assert.ok(!r.plannedEvents?.length);
+assert.match(r.message, /Flight.*9am/i); assert.equal(r.plannedEvents?.[0]?.time, '09:00');
 const dec = await runLavenderAgent('Show me everything in December', buildSelectiveContext({ ...base, promptText: 'Show me everything in December' }).context);
 assert.match(dec.message, /3pm/); assert.match(dec.message, /Demo exam/);
 assert.equal(sanitizeEventTitle('dentist appointment on my calendar'), 'dentist appointment');
