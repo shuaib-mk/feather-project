@@ -109,18 +109,23 @@ assert.equal(pronounMove?.plannedEvents?.[0]?.time, '09:00');
 assert.doesNotMatch(pronounMove?.message || '', /what time should i use/i);
 
 const week = resolveDateWindow("what's on next week?", '2026-11-30');
-assert.deepEqual(week && { start: week.start, end: week.end }, { start: '2026-12-07', end: '2026-12-13' });
+assert.deepEqual(week && { start: week.start, end: week.end }, { start: '2026-12-01', end: '2026-12-07' });
 const nextWeekAnswer = buildOwnEventsAnswer("what's on next week?", {
   today: '2026-11-30',
   events: [
     { title: 'choir rehearsal', date: '2026-12-07' },
-    { title: 'tennis practice', date: '2026-12-13' },
-    { title: 'driving lesson', date: '2026-12-14' },
+    { title: 'tennis practice', date: '2026-12-06' },
+    { title: 'driving lesson', date: '2026-12-08' },
   ],
 });
 assert.match(nextWeekAnswer?.message || '', /choir rehearsal/i);
 assert.match(nextWeekAnswer?.message || '', /tennis practice/i);
 assert.doesNotMatch(nextWeekAnswer?.message || '', /driving lesson/i);
+
+const tennisWellbeing = resolveAuthoritativeDecision('Can I play tennis during my period?', { currentDate: today });
+assert.match(tennisWellbeing?.message || '', /generally okay during a period/i);
+assert.ok(!tennisWellbeing?.plannedEvents?.length);
+assert.equal(tennisWellbeing?.entry, null);
 
 for (const sentence of [
   'Add a tennis practice on Dec 8 at 6pm',

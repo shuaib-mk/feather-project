@@ -862,6 +862,12 @@ export async function searchInternetLandmarkOnline(
 /** Shared decision boundary for BYOK, hosted and keyless transports. The model
  * cannot replace an already resolved action, target, date or own-data answer. */
 export function resolveAuthoritativeDecision(text: string, context: AgentContext, history: any[] = []): AgentResult | null {
+  // General wellbeing questions are answered before calendar/log intent
+  // heuristics can mistake an activity mentioned in the question for an action.
+  const wellbeing = wellbeingAnswer(text);
+  if (wellbeing) {
+    return { message: wellbeing, entry: null, entries: [], plannedEvents: [], needsClarification: false, activityTrail: [], toolCalls: [], mode: 'offline', modeReason: 'General wellbeing information; no personal data fetched', usedLiveModel: false };
+  }
   if (!splitLogAndQuestion(text) && !splitReminderRequest(text)) {
     const own = buildOwnDataAnswer(text, context as any);
     if (own) return { message: own.message, kind: own.kind, entry: null, needsClarification: false, activityTrail: [], toolCalls: [], mode: 'offline', usedLiveModel: false };

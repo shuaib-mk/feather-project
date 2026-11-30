@@ -10,12 +10,9 @@ export interface DateWindow {
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const shortDate = (key: string) => `${SHORT_MONTHS[Number(key.slice(5, 7)) - 1]} ${Number(key.slice(8, 10))}`;
 
-/** Monday through Sunday of the next calendar week (never a rolling 7-day span). */
+/** The upcoming seven-day window, beginning tomorrow and including day seven. */
 export function nextCalendarWeek(today: string): { start: string; end: string } {
-  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
-  const daysUntilNextMonday = weekday === 1 ? 7 : (8 - weekday) % 7;
-  const start = addDaysToKey(today, daysUntilNextMonday);
-  return { start, end: addDaysToKey(start, 6) };
+  return { start: addDaysToKey(today, 1), end: addDaysToKey(today, 7) };
 }
 
 const MONTHS: Record<string, number> = {
@@ -34,8 +31,8 @@ function monthBounds(year: number, month: number): { start: string; end: string 
 }
 
 /** One resolver for calendar and history reads. Relative weeks are rolling
- * windows anchored to today, matching the natural "previous/coming 7 days"
- * meaning used by Feather everywhere. */
+ * windows anchored to today. "Next week" and "coming week" consistently
+ * cover the seven days after today, including the seventh day. */
 export function resolveDateWindow(text: string, today: string): DateWindow | null {
   const norm = normalizeSpeech(text).trim();
   const year = Number(today.slice(0, 4));
@@ -43,10 +40,8 @@ export function resolveDateWindow(text: string, today: string): DateWindow | nul
 
   const futureWeek = norm.match(/\b(next|coming|upcoming)\s+(?:seven\s+days|7\s+days|week)\b/i);
   if (futureWeek) {
-    if (futureWeek[1].toLowerCase() === "next" && futureWeek[0].toLowerCase().endsWith("week")) {
-      return { ...nextCalendarWeek(today), label: "next week" };
-    }
-    return { start: addDaysToKey(today, 1), end: addDaysToKey(today, 7), label: futureWeek[1].toLowerCase() === "next" ? "next week" : "in the coming week" };
+    const label = futureWeek[1].toLowerCase() === "next" ? "next week" : "in the coming week";
+    return { ...nextCalendarWeek(today), label };
   }
   if (/\b(?:last|previous|past)\s+(?:seven\s+days|7\s+days|week)\b/i.test(norm)) {
     return { start: addDaysToKey(today, -7), end: today, label: "in the previous week" };
