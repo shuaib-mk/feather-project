@@ -15,9 +15,11 @@ function getConfig() {
   };
   const useBaseten = env.USE_BASETEN === "true";
   const metaApiKey = realKey(env.META_API_KEY);
+  const groqApiKey = realKey(env.GROQ_API_KEY);
   const basetenApiKey = realKey(env.BASETEN_API_KEY);
   return {
     metaApiKey,
+    groqApiKey,
     metaBaseUrl: env.META_BASE_URL || "https://api.meta.ai/v1",
     museVoiceModel: env.MUSE_VOICE_MODEL || "muse-voice-transcribe-1.0",
     museSparkModel: env.MUSE_SPARK_MODEL || "muse-spark-1.3",

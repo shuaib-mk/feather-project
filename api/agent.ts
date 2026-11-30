@@ -15,9 +15,11 @@ function getConfig() {
   };
   const useBaseten = env.USE_BASETEN === "true";
   const metaApiKey = realKey(env.META_API_KEY);
+  const groqApiKey = realKey(env.GROQ_API_KEY);
   const basetenApiKey = realKey(env.BASETEN_API_KEY);
   return {
     metaApiKey,
+    groqApiKey,
     metaBaseUrl: env.META_BASE_URL || "https://api.meta.ai/v1",
     museVoiceModel: env.MUSE_VOICE_MODEL || "muse-voice-transcribe-1.0",
     museSparkModel: env.MUSE_SPARK_MODEL || "muse-spark-1.3",
@@ -4272,7 +4274,14 @@ async function runModelAgent(userPrompt, context = {}, conversationHistory = [])
   let apiKey = isBaseten ? config.basetenApiKey : config.metaApiKey || config.basetenApiKey;
   let baseUrl = isBaseten ? config.basetenBaseUrl : config.metaBaseUrl;
   let model = isBaseten ? "meta-models/muse-spark-open-1026" : config.museSparkModel;
+  let apiKeySource = "server";
+  if (!isBaseten && config.groqApiKey) {
+    apiKey = config.groqApiKey;
+    baseUrl = "https://api.groq.com/openai/v1";
+    model = "openai/gpt-oss-20b";
+  }
   if (context.customApiKey && typeof context.customApiKey === "string" && context.customApiKey.trim()) {
+    apiKeySource = "user";
     apiKey = context.customApiKey.trim();
     baseUrl = (context.customBaseUrl || "https://api.groq.com/openai/v1").replace(/\/+$/, "");
     const rawModel = context.customModel ? context.customModel.trim().replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212\uFE58\uFE63\uFF0D]/g, "-").replace(/\s+/g, "") : "";
@@ -4863,7 +4872,7 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
       planOverlaps: authoritativeOverlaps,
       plannedEvents: authoritativeEvents.length > 0 ? authoritativeEvents : void 0,
       mode: "live",
-      modeReason: null,
+      modeReason: apiKeySource === "server" && config.groqApiKey && !context.customApiKey?.trim() ? "Server Groq key" : null,
       usedPersonalAnchor: usedPersonalAnchorLive
     }, userPrompt, today), userPrompt);
   } catch (err) {

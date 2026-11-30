@@ -216,3 +216,37 @@ try {
   } finally { (globalThis as any).localStorage = previousStorage; }
   console.log('BYOK decision-boundary checks passed without a provider call. This is not a real Groq verification.');
 } finally { globalThis.fetch = originalFetch; }
+
+// Server Groq defaults only when no user key is supplied; labels disclose the
+// server source without suggesting the user configured a key.
+const priorGroqKey = process.env.GROQ_API_KEY;
+process.env.GROQ_API_KEY = 'server-test-placeholder';
+let groqRequest: any = null;
+globalThis.fetch = (async (input: any, init: any) => {
+  groqRequest = { url: String(input), headers: init?.headers, body: JSON.parse(init?.body || '{}') };
+  return new Response(JSON.stringify({ choices: [{ message: { content: 'A concise live reply.' } }] }), { status: 200 });
+}) as any;
+try {
+  const { runModelAgent } = await import('../backend/agent');
+  const serverKeyReply = await runModelAgent('Explain a simple way to organize a busy week.', { currentDate: today });
+  assert.equal(groqRequest?.url, 'https://api.groq.com/openai/v1/chat/completions');
+  assert.equal(groqRequest?.headers?.Authorization, 'Bearer server-test-placeholder');
+  assert.equal(groqRequest?.body?.model, 'openai/gpt-oss-20b');
+  assert.equal(serverKeyReply.mode, 'live');
+  assert.equal(serverKeyReply.modeReason, 'Server Groq key');
+  assert.equal(describeAiExecution(serverKeyReply, false).label, 'Live AI available — server Groq key');
+  assert.equal(describeAiExecution({ mode: 'offline', modeReason: 'Offline parser — Meta API error 503' }, false).label, 'Offline answers — live AI unavailable');
+
+  groqRequest = null;
+  const byokReply = await runModelAgent('Explain a simple way to organize a busy week.', {
+    currentDate: today, customApiKey: 'user-test-key', customBaseUrl: 'https://byok.example/v1', customModel: 'user-model',
+  });
+  assert.equal(groqRequest?.url, 'https://byok.example/v1/chat/completions');
+  assert.equal(groqRequest?.headers?.Authorization, 'Bearer user-test-key');
+  assert.equal(groqRequest?.body?.model, 'user-model');
+  assert.equal(byokReply.modeReason, null);
+} finally {
+  globalThis.fetch = originalFetch;
+  if (priorGroqKey === undefined) delete process.env.GROQ_API_KEY;
+  else process.env.GROQ_API_KEY = priorGroqKey;
+}

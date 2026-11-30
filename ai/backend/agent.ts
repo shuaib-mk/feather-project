@@ -1220,9 +1220,19 @@ export async function runModelAgent(
   let apiKey = isBaseten ? config.basetenApiKey : (config.metaApiKey || config.basetenApiKey);
   let baseUrl = isBaseten ? config.basetenBaseUrl : config.metaBaseUrl;
   let model = isBaseten ? "meta-models/muse-spark-open-1026" : config.museSparkModel;
+  let apiKeySource: "server" | "user" = "server";
+
+  // A server-managed Groq key is the default only when configured; it never
+  // overrides explicit BYOK and does not affect the keyless offline path.
+  if (!isBaseten && config.groqApiKey) {
+    apiKey = config.groqApiKey;
+    baseUrl = "https://api.groq.com/openai/v1";
+    model = "openai/gpt-oss-20b";
+  }
 
   // Bring Your Own API Key (BYOK) from user settings:
   if (context.customApiKey && typeof context.customApiKey === "string" && context.customApiKey.trim()) {
+    apiKeySource = "user";
     apiKey = context.customApiKey.trim();
     baseUrl = (context.customBaseUrl || "https://api.groq.com/openai/v1").replace(/\/+$/, "");
     const rawModel = context.customModel ? context.customModel.trim().replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212\uFE58\uFE63\uFF0D]/g, "-").replace(/\s+/g, "") : "";
@@ -1897,7 +1907,7 @@ export async function runModelAgent(
       planOverlaps: authoritativeOverlaps,
       plannedEvents: authoritativeEvents.length > 0 ? authoritativeEvents : undefined,
       mode: "live",
-      modeReason: null,
+      modeReason: apiKeySource === "server" && config.groqApiKey && !context.customApiKey?.trim() ? "Server Groq key" : null,
       usedPersonalAnchor: usedPersonalAnchorLive,
     }, userPrompt, today), userPrompt);
   } catch (err: any) {
