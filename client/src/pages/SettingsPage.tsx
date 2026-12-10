@@ -101,7 +101,7 @@ export function SettingsPage() {
     <div className="fe2-settings-screen space-y-6">
       <PageHeader
         title="Settings"
-        subtitle="Bring Your Own API Key, Speech Engine, Privacy, and Landmarks."
+        subtitle="Optional provider key, Speech Engine, Privacy, and Landmarks."
       />
 
       {/* Bring Your Own API Key (BYOK) Configuration */}
@@ -112,7 +112,7 @@ export function SettingsPage() {
               AI Intelligence &amp; Model Setup
             </span>
             <h3 className="font-serif text-lg font-semibold text-stone-900">
-              Bring Your Own API Key (BYOK)
+              Optional: use your own AI key
             </h3>
           </div>
           <span className="text-[11px] font-sans px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/60 inline-flex items-center gap-1.5 self-start sm:self-auto">
@@ -122,7 +122,7 @@ export function SettingsPage() {
         </div>
 
         <p className="text-xs text-stone-600 leading-relaxed">
-          Use any OpenAI-compatible inference provider. Groq is recommended for ultra-fast, free-tier tool calling (~400 tokens/sec). You can also use Grok (xAI), OpenAI, Google Gemini, or self-hosted bridges.
+          Free-form chat uses Feather&apos;s server Groq key when available; you do not need to enter a key here. If you prefer your own key, select a supported provider below. Logging and calendar checks stay on this device.
         </p>
 
         {/* Provider Presets */}
