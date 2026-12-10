@@ -85,37 +85,28 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Primary Action Hero Card: Compact & Inviting */}
-      <div className="liquid-glass-card rounded-[24px] p-5 sm:p-6 relative overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1 max-w-lg">
-            <span className="font-sans text-[11px] font-semibold tracking-wide text-violet-700 uppercase block">
-              Landmark recall
-            </span>
-            <h2 className="font-serif text-xl sm:text-2xl font-semibold text-stone-900 leading-snug">
-              "Period started 2 days before New Year's..."
+      <section className="fe-hero relative overflow-hidden rounded-[28px] p-6 sm:p-8 lg:p-10" aria-label="Cycle at a glance">
+        <div className="relative z-10 grid items-center gap-8 md:grid-cols-[minmax(0,1fr)_15rem]">
+          <div className="max-w-xl">
+            <span className="fe-eyebrow">A little space for you</span>
+            <h2 className="mt-4 font-serif text-[2.1rem] leading-[1.1] tracking-tight sm:text-[3rem]">
+              {isDiscreet ? "Your cycle, your pace." : hasHistory && stats.nextPeriodDate ? "A clearer picture of your cycle." : "Begin with what you remember."}
             </h2>
-            <p className="font-sans text-xs text-stone-600 leading-relaxed">
-              Say it the way you remember it. Feather turns holidays and festivals into exact dates, then asks you to confirm.
+            <p className="mt-3 max-w-md text-sm leading-relaxed text-white/80">
+              {hasHistory ? "Your logged days and estimated window, together in one calm place. Estimates can shift as you add more history." : "Say or type a period start, even if you only remember it relative to a holiday. Check every detail before saving."}
             </p>
+            <div className="mt-6 flex flex-wrap gap-2.5">
+              <Link to="/voice" className="fe-hero-button inline-flex min-h-[46px] items-center rounded-full px-5 text-sm font-semibold">Log an entry <span aria-hidden="true" className="ml-3">↗</span></Link>
+              <Link to="/calendar" className="fe-hero-secondary inline-flex min-h-[46px] items-center rounded-full px-5 text-sm font-semibold">Open calendar</Link>
+            </div>
           </div>
-
-          <div className="flex flex-col sm:flex-row gap-2.5 shrink-0">
-            <Link
-              to="/voice"
-              className="liquid-glass-button rounded-full px-5 py-2.5 min-h-[44px] font-sans text-xs font-semibold text-center flex items-center justify-center gap-2 cursor-pointer"
-            >
-              <span>Try it by voice</span>
-            </Link>
-            <Link
-              to="/voice"
-              className="liquid-glass-pill rounded-full px-4 py-2.5 font-sans text-xs font-medium text-stone-700 hover:text-stone-950 text-center cursor-pointer shadow-2xs"
-            >
-              Type instead
-            </Link>
+          <div className="fe-hero-orbit mx-auto flex size-48 flex-col items-center justify-center rounded-full text-center sm:size-56" aria-label={isDiscreet ? "Cycle estimate hidden" : stats.nextPeriodDate ? `Estimated date ${prettyDate(stats.nextPeriodDate)}` : "Waiting for cycle history"}>
+            <span className="text-[10px] font-bold uppercase tracking-[.2em] text-white/70">{isDiscreet ? "Private" : stats.nextPeriodDate ? "Most likely" : "Your space"}</span>
+            <span className="mt-2 font-serif text-2xl leading-tight text-white">{isDiscreet ? "•••" : stats.nextPeriodDate ? shortDay(stats.nextPeriodDate) : "Feather"}</span>
+            <span className="mt-1 text-[11px] text-white/70">{isDiscreet ? "Details hidden" : stats.nextPeriodDate ? "Estimated start" : "Start when ready"}</span>
           </div>
         </div>
-      </div>
+      </section>
 
       {!hasHistory ? (
         <EmptyState

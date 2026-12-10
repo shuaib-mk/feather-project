@@ -31,7 +31,7 @@ export function StatsPage() {
           <div className="liquid-glass-card rounded-[24px] p-6 space-y-3">
             <h2 className="font-serif text-lg font-semibold text-stone-900">Last {view.last12Lengths.length} cycle length{view.last12Lengths.length === 1 ? "" : "s"}</h2>
             <svg viewBox="0 0 360 120" className="w-full" role="img" aria-label="Bar chart of recent cycle lengths in days">
-              {view.last12Lengths.map((len, i) => { const h = barHeight(len, maxLen); const x = 8 + i * 29; return (<g key={i}><rect x={x} y={110 - h} width="18" height={h} rx="3" fill="#8b5cf6" opacity="0.75"><title>{`Cycle ${i + 1}: ${len} days`}</title></rect><text x={x + 9} y={119} textAnchor="middle" fontSize="7" fill="#57534e">{len}</text></g>); })}
+              {view.last12Lengths.map((len, i) => { const h = barHeight(len, maxLen); const x = 8 + i * 29; return (<g key={i}><rect x={x} y={110 - h} width="18" height={h} rx="3" fill="#398576"><title>{`Cycle ${i + 1}: ${len} days`}</title></rect><text x={x + 9} y={119} textAnchor="middle" fontSize="7" fill="#52655a">{len}</text></g>); })}
             </svg>
             {view.variabilityDays !== null && <p className="font-sans text-xs text-stone-600">Variability: {view.variabilityDays} days between your shortest and longest completed cycles.</p>}
           </div>

@@ -9,10 +9,10 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, subtitle, badge, actions }: PageHeaderProps) {
   return (
-    <header className="flex flex-col gap-4 border-b border-stone-900/10 pb-5 sm:flex-row sm:items-end sm:justify-between">
-      <div className="space-y-1.5">
+    <header className="fe-page-header flex flex-col gap-4 pb-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="space-y-2">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <h1 className="text-balance font-serif text-[1.75rem] font-semibold leading-tight text-stone-950 sm:text-[2rem]">
+          <h1 className="text-balance font-serif text-[2.25rem] font-medium leading-[1.03] tracking-tight text-stone-950 sm:text-[3.15rem]">
             {title}
           </h1>
           {badge && (
@@ -22,7 +22,7 @@ export function PageHeader({ title, subtitle, badge, actions }: PageHeaderProps)
           )}
         </div>
         {subtitle && (
-          <p className="text-pretty max-w-2xl font-sans text-[13px] leading-relaxed text-stone-600">
+          <p className="text-pretty max-w-2xl font-sans text-sm leading-relaxed text-stone-600">
             {subtitle}
           </p>
         )}

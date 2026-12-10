@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 
 interface NavItem {
@@ -109,6 +109,14 @@ const NAV_ITEMS: NavItem[] = [
 export function Sidebar() {
   const location = useLocation();
   const [isExpanded, setIsExpanded] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  useEffect(() => setMoreOpen(false), [location.pathname]);
+  useEffect(() => {
+    if (!moreOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setMoreOpen(false); };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [moreOpen]);
 
   const isActive = (path: string) => {
     if (path === "/") return location.pathname === "/";
@@ -117,11 +125,6 @@ export function Sidebar() {
 
   const handleMouseLeave = () => {
     setIsExpanded(false);
-    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
-      if (document.activeElement.closest(".fe-sidebar")) {
-        document.activeElement.blur();
-      }
-    }
   };
 
   return (
@@ -163,7 +166,8 @@ export function Sidebar() {
             </span>
           </Link>
 
-          <div className="my-1 h-px w-full bg-stone-900/10" />
+          <div className="my-3 h-px w-full bg-stone-900/10" />
+          <span className="fe-sidebar-label px-3 pb-2 text-[10px] font-bold uppercase tracking-[.18em] text-stone-500">Your space</span>
           <nav aria-label="Desktop Navigation" className="no-scrollbar flex min-h-0 flex-col gap-1 overflow-y-auto py-1">
             {NAV_ITEMS.map((item) => {
               const active = isActive(item.path);
@@ -186,7 +190,7 @@ export function Sidebar() {
             })}
           </nav>
 
-          <div className="my-1 h-px w-full bg-stone-900/10" />
+          <div className="my-3 h-px w-full bg-stone-900/10" />
           <div
             data-slot="sidebar-badge"
             aria-label="Data stored on your device. AI answers are generated in the cloud from what you send"
@@ -210,7 +214,7 @@ export function Sidebar() {
           bottom: "max(0.6rem, env(safe-area-inset-bottom, 0.6rem))",
         }}
       >
-        {[NAV_ITEMS[0], NAV_ITEMS[1], NAV_ITEMS[2], NAV_ITEMS[4], NAV_ITEMS[7]].map((item) => {
+        {[NAV_ITEMS[0], NAV_ITEMS[1], NAV_ITEMS[2], NAV_ITEMS[4]].map((item) => {
           const active = isActive(item.path);
           return (
             <Link
@@ -230,7 +234,25 @@ export function Sidebar() {
             </Link>
           );
         })}
+        <button
+          type="button"
+          aria-label="More pages"
+          aria-expanded={moreOpen}
+          aria-controls="fe-more-menu"
+          onClick={() => setMoreOpen((open) => !open)}
+          className={`flex min-w-14 flex-col items-center gap-1 rounded-[14px] px-2 py-1.5 text-xs ${moreOpen || ["/stats", "/vault", "/scanner", "/settings"].some(isActive) ? "liquid-glass-nav-active text-white" : "text-stone-600"}`}
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+          <span className="font-sans text-[10px] font-medium">More</span>
+        </button>
       </nav>
+      {moreOpen && <>
+        <button type="button" className="fixed inset-0 z-30 bg-stone-950/20 lg:hidden" aria-label="Close more pages" onClick={() => setMoreOpen(false)} />
+        <nav id="fe-more-menu" className="fe-more-menu fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] left-3 right-3 z-40 mx-auto max-w-md rounded-[22px] p-3 lg:hidden" aria-label="More pages">
+          <p className="px-3 pb-2 text-[11px] font-bold uppercase tracking-[.15em] text-stone-500">Explore Feather</p>
+          {[NAV_ITEMS[3], NAV_ITEMS[5], NAV_ITEMS[6], NAV_ITEMS[7]].map((item) => <Link key={item.path} to={item.path} className={`flex min-h-[48px] items-center gap-3 rounded-xl px-3 text-sm font-medium ${isActive(item.path) ? "liquid-glass-nav-active" : "text-stone-800 hover:bg-stone-100"}`}>{item.icon(isActive(item.path))}{item.label}</Link>)}
+        </nav>
+      </>}
     </>
   );
 }
