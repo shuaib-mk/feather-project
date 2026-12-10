@@ -104,7 +104,7 @@ export function DiaryScannerPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="fe2-scanner-screen space-y-6">
       <PageHeader
         title="Paper Diary Scanner"
         subtitle="Photograph a paper diary or calendar; Feather reads the marked dates and asks you to confirm each one."

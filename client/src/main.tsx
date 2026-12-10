@@ -3,6 +3,7 @@ import React, { Component, StrictMode, type ErrorInfo, type ReactNode } from "re
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import "./theme.css";
+import "./premium.css";
 
 interface ErrorBoundaryProps {
   children: ReactNode;

@@ -73,7 +73,7 @@ export function VaultPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="fe2-vault-screen space-y-6">
       <PageHeader
         title="Local Vault &amp; Privacy"
         subtitle="Stored on this device. Not encrypted unless App Lock is on."

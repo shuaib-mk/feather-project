@@ -51,7 +51,7 @@ export function CalendarPage(){
   const onImportFile=async (f:File)=>{ const text=await f.text(); const res=parseICS(text, addDays(today,-540), addDays(today,365)); setImportPreview(res.events); setImportWarnings(res.warnings); setChecked(new Set(res.events.map(e=>e.id))); };
   const saveImport=()=>{ if(!importPreview) return; const chosen=importPreview.filter(e=>checked.has(e.id)); const merged=[...events]; for(const e of chosen){ if(!merged.some(x=>(x.uid&&x.uid===e.uid&&x.date===e.date))) merged.push(e); } saveEvents(merged); setEvents(merged); setImportPreview(null); };
   const weekdayNames = buildWeekdayHeader(month.weekStart, locale);
-  return <div className="fe-calendar-page space-y-5">
+  return <div className="fe-calendar-page fe2-calendar-screen space-y-5">
     <PageHeader title="Calendar" subtitle="Logged days and estimated windows from your cycles." />
     {data.periods.length===0 && <div className="liquid-glass-card rounded-[24px] p-5 text-xs">No cycles logged yet. The calendar still works — log a period to see estimates. <Link className="underline font-semibold" to="/voice">Log by voice</Link><p className="mt-1 text-stone-500">Tell me your last few periods, for example: my periods started October 2nd and September 9th.</p></div>}
     <div className="fe-calendar liquid-glass-card rounded-[24px] p-4 sm:p-6 space-y-3" onTouchStart={(e)=>{touchX.current=e.touches[0].clientX;}} onTouchEnd={(e)=>{ if(touchX.current==null) return; const dx=e.changedTouches[0].clientX-touchX.current; if(Math.abs(dx)>50) move(dx<0?1:-1); touchX.current=null; }}>

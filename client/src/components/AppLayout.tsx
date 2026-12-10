@@ -78,7 +78,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         {/* Main Spacious Canvas (Accessible Main Landmark) */}
         <main
           id="main-content"
-          className={isVoicePage ? "fe-main fe-voice-main mx-auto flex min-h-0 w-full max-w-[1500px] flex-1 flex-col overflow-hidden px-3 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 lg:pb-4 lg:pl-[17.5rem] lg:pr-8" : "fe-main mx-auto min-h-[85dvh] w-full max-w-[1500px] space-y-6 px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom,20px))] sm:px-6 sm:py-3 lg:pb-12 lg:pl-[17.5rem] lg:pr-8"}
+          className={isVoicePage ? "fe-main fe-voice-main mx-auto flex min-h-0 w-full max-w-[1700px] flex-1 flex-col overflow-hidden px-3 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 lg:pb-4 lg:pl-[20rem] lg:pr-12" : "fe-main mx-auto min-h-[85dvh] w-full max-w-[1700px] space-y-6 px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom,20px))] sm:px-6 sm:py-3 lg:pb-12 lg:pl-[20rem] lg:pr-12"}
         >
           {!isVoicePage && <div className="fe-topbar flex items-center justify-between gap-3 pb-2">
             <div className="min-w-0">
