@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { PipAnimation } from "./PipAnimation";
 import { Link, useLocation } from "react-router-dom";
 
 const navigation = [
@@ -37,7 +38,7 @@ export function Sidebar() {
       <nav aria-label="Main navigation" className="fe2-nav">{navigation.slice(0, 5).map(entry => item(entry))}</nav>
       <div className="fe2-nav-caption">MORE TO EXPLORE</div>
       <nav aria-label="Tools and settings" className="fe2-nav">{navigation.slice(5).map(entry => item(entry))}</nav>
-      <div className="fe2-sidebar-note"><img className="fe3-sidebar-companion" src="/motion/companion.svg" alt="" aria-hidden="true" /><span className="fe2-note-dot" /> A quiet place to keep track.<small>Entries stay on this device. AI answers are generated in the cloud from what you send.</small></div>
+      <div className="fe2-sidebar-note"><PipAnimation mood="idle" className="fe3-sidebar-companion" /><span className="fe2-note-dot" /> A quiet place to keep track.<small>Entries stay on this device. AI answers are generated in the cloud from what you send.</small></div>
     </aside>
     <nav aria-label="Mobile navigation" className="fe2-mobile-dock">
       {[navigation[0], navigation[1], navigation[2], navigation[4]].map(entry => item(entry, true))}

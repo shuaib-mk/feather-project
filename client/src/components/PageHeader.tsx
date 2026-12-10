@@ -1,4 +1,5 @@
 import React, { type ReactNode } from "react";
+import { PipAnimation, type PipMood } from "./PipAnimation";
 
 interface PageHeaderProps { title: string; subtitle?: string; badge?: string; actions?: ReactNode; }
 
@@ -11,12 +12,13 @@ const scene: Record<string, string> = {
   "Your cycles": "calendar", Chronicle: "journal", Settings: "vault",
   "Privacy & data": "vault", "Diary Scanner": "journal",
 };
+const moods: Record<string, PipMood> = { "Cycle Overview": "welcome", Calendar: "wave", "Voice Capture": "listening", "Your cycles": "proud", Chronicle: "thinking", Settings: "idle", "Privacy & data": "sleepy", "Diary Scanner": "thinking" };
 
 export function PageHeader({ title, subtitle, badge, actions }: PageHeaderProps) {
   const image = art[title] || "bloom";
   return <header className={`fe2-page-header fe2-header-${image}`}>
     <img className="fe2-header-art" src={`/art/${image}.webp`} alt="" />
-    <img className="fe3-header-companion" src="/motion/companion.svg" alt="" aria-hidden="true" />
+    <PipAnimation mood={moods[title] || "idle"} className="fe3-header-companion" />
     <img className="fe3-header-orbit" src="/motion/orbit.svg" alt="" aria-hidden="true" />
     <img className="fe3-header-scene" src={`/motion/${scene[title] || "journal"}.svg`} alt="" aria-hidden="true" />
     <div className="fe2-header-copy">
