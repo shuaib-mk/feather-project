@@ -206,7 +206,7 @@ function onDeviceFallback(message: string, context: any, reason: string, extra: 
   return { ...r, isOfflineFallback: true, fallbackReason: reason, canRetryLive: true, ...extra } as ClientAgentResult;
 }
 
-const AI_KEY_REQUIRED_MESSAGE = "That needs the optional AI chat. Add your own API key in Settings, or use voice/text to log entries and check your calendar without a key.";
+const AI_KEY_REQUIRED_MESSAGE = "No AI key is configured on the server. Add your own API key in Settings to use optional chat; logging and calendar checks still work on this device.";
 const AI_TIMEOUT_MESSAGE = "The AI is taking too long. Try again — nothing was logged or changed.";
 
 function noKeyOnDeviceResult(message: string, context: any, conversationHistory: any[]): ClientAgentResult {
@@ -234,7 +234,7 @@ function noKeyOnDeviceResult(message: string, context: any, conversationHistory:
       plannedEvents: [],
       planOverlaps: [],
       needsClarification: false,
-      activityTrail: [{ step: "On-device mode", detail: "Optional AI chat requires a user-supplied key", status: "done" }],
+      activityTrail: [{ step: "On-device mode", detail: "Neither a server AI key nor a user key is configured", status: "done" }],
       toolCalls: [],
       mode: "offline",
       modeReason: "On-device mode — no API key configured",
@@ -325,8 +325,12 @@ export async function sendAgentTransport(
   if (message.length > MAX_PROMPT_CHARS) {
     return { message: OVER_LIMIT_MESSAGE, entry: null, entries: [], plannedEvents: [], needsClarification: true, clarificationQuestion: OVER_LIMIT_MESSAGE, activityTrail: [{ step: "Input limit", detail: OVER_LIMIT_MESSAGE, status: "clarify" }], toolCalls: [], mode: "offline", modeReason: "Offline parser — input over 1,000 characters", isOfflineFallback: false, canRetryLive: false } as ClientAgentResult;
   }
-  const hasByok = Boolean(context?.customApiKey || (typeof window !== "undefined" && loadUserAiSettings()?.apiKey));
-  if (!hasByok) return noKeyOnDeviceResult(message, context, conversationHistory);
+  const hasUserKey = Boolean(context?.customApiKey || (typeof window !== "undefined" && loadUserAiSettings()?.apiKey));
+  if (!hasUserKey) {
+    const local = noKeyOnDeviceResult(message, context, conversationHistory);
+    if (local.entry || local.entries?.length || local.plannedEvents?.length || local.planOverlaps?.length ||
+        local.kind === "own_data_answer" || local.responseType === "refusal" || local.careSignpost) return local;
+  }
   const effectiveAttemptTimeout = attemptTimeoutMs;
   const effectiveWatchdog = watchdogMs;
   let timer: any = null;
@@ -424,6 +428,11 @@ async function sendAgentMessageInner(
       return { ...data, isOfflineFallback: false };
     }
 
+    if (res.status === 503 && !customContext.customApiKey && !context?.customApiKey) {
+      const errorData = await res.json().catch(() => ({}));
+      if (errorData.code === "AI_NOT_CONFIGURED") return noKeyOnDeviceResult(message, context, conversationHistory);
+    }
+
     // Rate Limit / Credit Cap Handler (Friendly UI Notification)
     if (res.status === 429) {
       const errData = await res.json().catch(() => ({}));
@@ -470,6 +479,20 @@ async function sendAgentMessageInner(
   }
 
   // Pure on-device deterministic rules fallback
+  const noKey = !(context?.customApiKey || userAi?.apiKey);
+  if (noKey) {
+    const local = noKeyOnDeviceResult(message, context, conversationHistory);
+    if (local.message === AI_KEY_REQUIRED_MESSAGE) {
+      return {
+        ...local,
+        message: `${failReason} If the server has no default key, you can add your own API key in Settings.`,
+        modeReason: "AI server unavailable",
+        isOfflineFallback: true,
+        fallbackReason: failReason,
+        canRetryLive: true,
+      };
+    }
+  }
   const fb = onDeviceFallback(message, { ...context, provider, conversationHistory }, failReason);
   fb.activityTrail = [...(fb.activityTrail || []), { step: "Retry", detail: "Live AI unreachable after " + AGENT_ATTEMPTS + " attempts; using on-device rules", status: "done" }];
   return fb;

@@ -31,6 +31,9 @@ export async function handler(req: any, res?: any) {
       ...(customApiKey ? { customApiKey, customBaseUrl, customModel, customProvider } : {}),
     };
     const result = await runLavenderAgent(message, agentContext, conversationHistory || []);
+    if (result?.mode === "offline" && /API key not configured/i.test(result.modeReason || "")) {
+      return reply(req, res, 503, { error: "No AI key is configured on the server. Add your own key in Settings to use optional chat.", code: "AI_NOT_CONFIGURED" });
+    }
     // A failed live provider must be visible as an error. Legitimate on-device
     // answers (including the keyless mode) still return their normal result.
     if (result?.mode === "offline" && /(?:API error|timed out|endpoint is not allowed|request failed|no usable reply|reply was cut off)/i.test(result.modeReason || "")) {
