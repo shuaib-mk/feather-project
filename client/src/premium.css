@@ -158,3 +158,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .fe2-scanner-screen > .liquid-glass-card:nth-child(2) { background: radial-gradient(circle at 88% 15%, #d9efdb, #fffdf5 48%); }
 @media (max-width:760px) { .fe2-page-header { min-height: 190px; border-radius: 24px; } .fe2-home-feature { min-height: 490px; } .fe3-home-companion { top: 36%; } .fe3-header-scene { width: 90px; right: 1%; bottom: 0; top: auto; opacity: .7; } }
 @media (prefers-reduced-motion:reduce) { .fe3-header-scene, .fe2-voice-aside > .fe3-voice-symbol { display:none; } }
+
+/* Lottie Web renders Pip's original keyframed scenes inside these slots. */
+.fe4-pip, .fe4-pip-player, .fe4-pip-player svg { width: 100%; height: 100%; }
+.fe4-pip img { width: 100%; height: 100%; object-fit: contain; }
+.fe2-voice-aside > .fe4-voice-companion { width: 100%; height: 46%; min-height: 170px; background: radial-gradient(circle at 50% 70%, #d7ead8, #91c4a8 37%, #193e39 72%); }
+.fe3-sidebar-companion.fe4-pip { display: block; width: 86px; height: 78px; }
+.fe3-home-companion.fe4-pip, .fe3-header-companion.fe4-pip { object-fit: initial; }
+.fe4-state-pip { width: 58px; height: 58px; flex: none; float: left; margin-right: .6rem; }
+.fe4-button-pip { width: 32px; height: 32px; display: inline-block; vertical-align: middle; margin-right: .3rem; }
+@media (max-width:1100px) { .fe2-voice-aside > .fe4-voice-companion { width: 28%; height: auto; min-height: 95px; } }
+@media (max-width:760px) { .fe2-voice-aside > .fe4-voice-companion { min-height: 78px; } }
+@media (prefers-reduced-motion:reduce) { .fe4-pip { display: block !important; } }
