@@ -7202,6 +7202,9 @@ async function handler(req, res) {
       ...customApiKey ? { customApiKey, customBaseUrl, customModel, customProvider } : {}
     };
     const result = await runLavenderAgent(message, agentContext, conversationHistory || []);
+    if (result?.mode === "offline" && /API key not configured/i.test(result.modeReason || "")) {
+      return reply(req, res, 503, { error: "No AI key is configured on the server. Add your own key in Settings to use optional chat.", code: "AI_NOT_CONFIGURED" });
+    }
     if (result?.mode === "offline" && /(?:API error|timed out|endpoint is not allowed|request failed|no usable reply|reply was cut off)/i.test(result.modeReason || "")) {
       return reply(
         req,

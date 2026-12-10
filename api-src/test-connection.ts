@@ -1,47 +1,30 @@
-import { checkStatelessProtection, corsAllowOrigin } from "../ai/backend/protection";
+import { checkStatelessProtection } from "../ai/backend/protection";
 import { safeProviderBaseUrl } from "../ai/backend/providerEndpoint";
+import { preflight, readJsonBody, reply, RequestError } from "./_shared/http";
 
-function write(res: any, req: any, status: number, body: any) {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const origin = corsAllowOrigin(req);
-  if (origin) headers["Access-Control-Allow-Origin"] = origin;
-  if (typeof res?.status === "function") return res.status(status).json(body);
-  if (typeof res?.writeHead === "function") { res.writeHead(status, headers); return res.end(JSON.stringify(body)); }
-  return { statusCode: status, headers, body: JSON.stringify(body) };
-}
-
-async function readBody(req: any) {
-  if (req.body && typeof req.body === "object") return req.body;
-  if (typeof req.body === "string") { try { return JSON.parse(req.body); } catch { return {}; } }
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(Buffer.from(chunk));
-  try { return JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"); } catch { return {}; }
-}
+const MAX_BODY_BYTES = 12 * 1024;
 
 export async function handler(req: any, res?: any) {
   if ((req.method || req.httpMethod) === "OPTIONS") {
-    if (res?.status) return res.status(204).end();
-    if (res?.writeHead) { res.writeHead(204); return res.end(); }
-    return { statusCode: 204, headers: {}, body: "" };
+    return preflight(req, res);
   }
-  const protection = checkStatelessProtection(req, { endpointName: "test-connection", maxBodyBytes: 12 * 1024 });
-  if (!protection.allowed) return write(res, req, protection.statusCode || 429, { error: protection.error, code: protection.code });
-  if ((req.method || req.httpMethod) !== "POST") return write(res, req, 405, { error: "Method not allowed" });
+  if ((req.method || req.httpMethod) !== "POST") return reply(req, res, 405, { error: "Method not allowed" });
+  const protection = checkStatelessProtection(req, { endpointName: "test-connection", maxBodyBytes: MAX_BODY_BYTES });
+  if (!protection.allowed) return reply(req, res, protection.statusCode || 429, { error: protection.error, code: protection.code });
 
   try {
-    const body = await readBody(req);
+    const body = await readJsonBody(req, MAX_BODY_BYTES);
     const apiKey = String(body.apiKey || "").trim();
     const model = String(body.model || "").trim();
     const rawBaseUrl = safeProviderBaseUrl(body.baseUrl);
-    if (!apiKey || !model || !rawBaseUrl) return write(res, req, 400, { success: false, message: "API key, model, and endpoint are required." });
+    if (!apiKey || !model) return reply(req, res, 400, { success: false, message: "API key and model are required." });
     if (!rawBaseUrl) {
-      return write(res, req, 400, { success: false, message: "Connection tests are supported for Feather's listed HTTPS providers." });
+      return reply(req, res, 400, { success: false, message: "Connection tests are supported for Feather's listed HTTPS providers." });
     }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
-    let upstream: Response;
     try {
-      upstream = await fetch(rawBaseUrl + "/chat/completions", {
+      const upstream = await fetch(rawBaseUrl + "/chat/completions", {
         method: "POST",
         redirect: "error",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey, ...(body.provider === "openrouter" ? { "HTTP-Referer": "https://feather.app", "X-Title": "Feather" } : {}) },
@@ -55,19 +38,20 @@ export async function handler(req: any, res?: any) {
           max_tokens: 256,
         }),
       });
+      if (!upstream.ok) {
+        return reply(req, res, 200, { success: false, message: "API returned status " + upstream.status + ". Check the key, model, and provider settings." });
+      }
+      const data = await upstream.json().catch(() => null);
+      const calls = data?.choices?.[0]?.message?.tool_calls;
+      const passed = Array.isArray(calls) && calls.some((call: any) => call?.function?.name === "feather_capability_probe");
+      return reply(req, res, 200, passed
+        ? { success: true, message: "Connected successfully; " + model + " passed Feather's tool-calling check." }
+        : { success: false, message: "Connected to provider, but model " + model + " did not return the required tool call." });
     } finally { clearTimeout(timeout); }
-    if (!upstream.ok) {
-      return write(res, req, 200, { success: false, message: "API returned status " + upstream.status + ". Check the key, model, and provider settings." });
-    }
-    const data = await upstream.json().catch(() => null);
-    const calls = data?.choices?.[0]?.message?.tool_calls;
-    const passed = Array.isArray(calls) && calls.some((call: any) => call?.function?.name === "feather_capability_probe");
-    return write(res, req, 200, passed
-      ? { success: true, message: "Connected successfully; " + model + " passed Feather's tool-calling check." }
-      : { success: false, message: "Connected to provider, but model " + model + " did not return the required tool call." });
-  } catch (err: any) {
-    const message = err?.name === "AbortError" ? "Connection timed out after 10 seconds." : "Connection test failed. Check the provider settings and try again.";
-    return write(res, req, 200, { success: false, message });
+  } catch (failure: any) {
+    if (failure instanceof RequestError) return reply(req, res, failure.status, { success: false, message: failure.message, code: failure.code });
+    const message = failure?.name === "AbortError" ? "Connection timed out after 10 seconds." : "Connection test failed. Check the provider settings and try again.";
+    return reply(req, res, 200, { success: false, message });
   }
 }
 

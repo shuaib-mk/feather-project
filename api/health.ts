@@ -97,7 +97,7 @@ function reply(req, res, status, data) {
 function healthPayload() {
   const c = getConfig();
   const sha = (typeof process !== "undefined" && process.env ? String(process.env.VERCEL_GIT_COMMIT_SHA || "") : "").slice(0, 7);
-  return { metaKeyConfigured: !!c.metaApiKey, voiceModel: c.museVoiceModel, sparkModel: c.museSparkModel, baseUrl: c.metaBaseUrl, basetenConfigured: !!c.basetenApiKey, buildId: sha || null };
+  return { metaKeyConfigured: !!c.metaApiKey, groqKeyConfigured: !!c.groqApiKey, voiceModel: c.museVoiceModel, sparkModel: c.museSparkModel, baseUrl: c.metaBaseUrl, basetenConfigured: !!c.basetenApiKey, buildId: sha || null };
 }
 function publicHealthPayload() {
   return { status: "ok" };

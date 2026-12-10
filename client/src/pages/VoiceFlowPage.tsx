@@ -1784,6 +1784,10 @@ const conversationHistory = thread.conversationHistory;
             </button>
           </form>
 
+          <p className="px-2 pt-1 text-[11px] leading-relaxed text-stone-600">
+            Free-form chat sends your message, recent conversation and relevant saved cycle or calendar context to Feather&apos;s server and Groq when its server key is configured, even without your own key. Logging and calendar checks stay on this device.
+          </p>
+
           {manualText.length >= 800 && (
             <p className={`text-[11px] px-2 pt-1 ${manualText.length > 1000 ? "text-rose-600 font-semibold" : "text-stone-500"}`}>
               {manualText.length.toLocaleString()}/1,000 characters
