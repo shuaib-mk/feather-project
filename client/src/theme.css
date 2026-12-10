@@ -1489,6 +1489,9 @@ body { background-image: none !important; }
 .font-serif { letter-spacing: -.025em; }
 .fe-topbar { border-bottom: 1px solid #dfe6dc; }
 .fe-page-header { border-bottom: 1px solid var(--fe-line); margin-bottom: 1.5rem; }
+.fe-voice-main .fe-page-header { margin-bottom: 0; padding-bottom: .7rem; }
+.fe-voice-main .fe-page-header h1 { font-size: 2rem; }
+.fe-voice-main .fe-page-header p { font-size: .75rem; }
 .fe-page > .space-y-6, .fe-page > .space-y-5 { display: grid; gap: 1.25rem; }
 .fe-page > .space-y-6 > *, .fe-page > .space-y-5 > * { min-width: 0; }
 .fe-page > .space-y-6 > :first-child, .fe-page > .space-y-5 > :first-child { margin-bottom: .25rem; }
