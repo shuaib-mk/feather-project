@@ -55,8 +55,9 @@ async function main() {
   store["feather_persistent_chat_v1"] = JSON.stringify({ messages: [{ content: "private conversation" }] });
   store["feather_custom_symptoms_v1"] = JSON.stringify(["private symptom"]);
   store["feather_voice_pending_v1"] = JSON.stringify({ notes: "private draft" });
+  store["feather_custom_api_key"] = "test-user-key";
   await enableAppLock("correct-horse-12");
-  check("15.5: App Lock removes chat, symptoms and voice drafts from plaintext storage", !store["feather_persistent_chat_v1"] && !store["feather_custom_symptoms_v1"] && !store["feather_voice_pending_v1"] && !!store[ENCRYPTED_VAULT_KEY]);
+  check("15.5: App Lock removes chat, symptoms, drafts and the AI key from plaintext storage", !store["feather_persistent_chat_v1"] && !store["feather_custom_symptoms_v1"] && !store["feather_voice_pending_v1"] && !store["feather_custom_api_key"] && !!store[ENCRYPTED_VAULT_KEY]);
   forgetPassphrase();
   const errs: string[] = [];
   for (const p of ["w1", "w2", "w3"]) { try { await unlockApp(p); } catch (e: any) { errs.push(e.message); } }
@@ -71,7 +72,7 @@ async function main() {
   store[UNLOCK_BLOCKED_UNTIL_KEY] = "0";
   check("15.5b: verifyPassphrase checks without changing anything", (await verifyPassphrase("correct-horse-12")) === true && !!store[ENCRYPTED_VAULT_KEY]);
   await unlockApp("correct-horse-12");
-  check("15.5: unlock restores chat, symptoms and voice drafts", /private conversation/.test(store["feather_persistent_chat_v1"] || "") && /private symptom/.test(store["feather_custom_symptoms_v1"] || "") && /private draft/.test(store["feather_voice_pending_v1"] || ""));
+  check("15.5: unlock restores chat, symptoms, drafts and the AI key", /private conversation/.test(store["feather_persistent_chat_v1"] || "") && /private symptom/.test(store["feather_custom_symptoms_v1"] || "") && /private draft/.test(store["feather_voice_pending_v1"] || "") && store["feather_custom_api_key"] === "test-user-key");
   forgetPassphrase();
   check("15.5c: right after unlock, a reload opens the app (grace window)", getLockState() === "open");
   store[UNLOCKED_AT_KEY] = String(Date.now() - RECOVERY_GRACE_MS - 1000);
