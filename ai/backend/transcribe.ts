@@ -131,7 +131,7 @@ export async function transcribeAudio(
     if (!text) return { text: "", error: GENERIC_TRANSCRIBE_ERROR };
     return { text, language: data.language };
   } catch (error: any) {
-    console.error("[transcribe] ASR request failed:", error?.message || error);
+    console.error("[transcribe] ASR request failed");
     return { text: "", error: GENERIC_TRANSCRIBE_ERROR, statusCode: 500 };
   }
 }

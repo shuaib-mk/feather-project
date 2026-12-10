@@ -94,7 +94,7 @@ If month or year is visible, use it; otherwise assume the current year. Do not p
       summary: parsed.summary || "Extracted period entries from paper diary photo."
     };
   } catch (err) {
-    console.error("[Vision Service] Error extracting dates:", err);
+    console.error("[Vision Service] Error extracting dates");
     throw err;
   }
 }

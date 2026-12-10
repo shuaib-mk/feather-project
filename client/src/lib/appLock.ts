@@ -57,11 +57,15 @@ let locked = false;
 export function isAppLockEnabled(): boolean { try { return localStorage.getItem("feather_app_lock_enabled") === "1"; } catch { return false; } }
 export function isLocked(): boolean { return isAppLockEnabled() && locked; }
 export function needsUnlockOnLoad(): boolean { return isAppLockEnabled(); }
+function clearPrivateSessionDraft(): void {
+  try { sessionStorage.removeItem("feather_voice_pending_v1"); } catch {}
+}
 /** Forget the in-memory passphrase (simulated reload, purge). The flag stays; unlock will be asked again. */
 export function forgetPassphrase(): void { sessionPassphrase = null; locked = true; }
 export async function enableAppLock(passphrase:string): Promise<void> {
   if (!passphrase || passphrase.length < 8) throw new Error("Use a passphrase with at least 8 characters (12+ recommended).");
   await encryptVaultToStorage(passphrase, localStorage);
+  clearPrivateSessionDraft();
   await writeVerifier(passphrase);
   sessionPassphrase = passphrase; locked = false;
   try { localStorage.setItem("feather_app_lock_enabled","1"); } catch {}
@@ -86,11 +90,12 @@ export async function unlockApp(passphrase:string): Promise<void> {
 export async function lockNow(): Promise<void> {
   if (!sessionPassphrase) throw new Error("Enter your passphrase to lock.");
   if (hasPlaintextVault(localStorage)) await encryptVaultToStorage(sessionPassphrase, localStorage);
+  clearPrivateSessionDraft();
   locked = true;
   if (typeof window !== "undefined" && window.location) window.location.reload();
 }
 export async function disableAppLock(passphrase:string): Promise<void> { let hasBlob = false; try { hasBlob = !!localStorage.getItem(ENCRYPTED_VAULT_KEY); } catch {} if (isAppLockEnabled() && hasBlob) await decryptVaultFromStorage(passphrase, localStorage); sessionPassphrase = null; locked = false; try { localStorage.removeItem("feather_app_lock_enabled"); localStorage.removeItem(LOCK_VERIFIER_KEY); localStorage.removeItem(UNLOCKED_AT_KEY); } catch {} }
-export function markLockedOnLoad(): void { locked = isAppLockEnabled(); }
+export function markLockedOnLoad(): void { locked = isAppLockEnabled(); if (locked) clearPrivateSessionDraft(); }
 /** Q6.1: lock-gate state. "locked" only when a passphrase can actually be
  * verified (flag + blob). Flag + blob missing but plaintext present means a
  * good unlock already restored the vault: show the app, not the error screen. */

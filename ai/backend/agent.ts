@@ -1916,7 +1916,7 @@ export async function runModelAgent(
       usedPersonalAnchor: usedPersonalAnchorLive,
     }, userPrompt, today), userPrompt);
   } catch (err: any) {
-    console.error("[Lavender Agent] Error in runLavenderAgent:", err);
+    console.error("[Lavender Agent] Error in runLavenderAgent");
     return { ...fallbackResult, mode: "offline", modeReason: `Offline parser — Meta model not used (${err?.message || "Meta API request failed"})` };
   }
 }
