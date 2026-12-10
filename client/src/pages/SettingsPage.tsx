@@ -98,7 +98,7 @@ export function SettingsPage() {
   const webSpeechAvail = isWebSpeechSupported();
 
   return (
-    <div className="space-y-6">
+    <div className="fe2-settings-screen space-y-6">
       <PageHeader
         title="Settings"
         subtitle="Bring Your Own API Key, Speech Engine, Privacy, and Landmarks."

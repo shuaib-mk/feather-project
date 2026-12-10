@@ -613,7 +613,7 @@ const conversationHistory = thread.conversationHistory;
 
       const hasSlip = !!res.entry || !!((res as any).entries && (res as any).entries.length > 0) || !!((res as any).plannedEvents && (res as any).plannedEvents.length > 0) || !!(res.planOverlaps && res.planOverlaps.length > 0);
       const executionDisclosure = describeAiExecution(res, Boolean(aiSettings.apiKey.trim()));
-      const baseProposalMessage = previewMessage(res);
+      const baseProposalMessage = previewMessage(res).replace(/(I[’']ve) Prepared\b/g, "$1 prepared");
       const proposalMessage = executionDisclosure.replySuffix
         ? `${baseProposalMessage}\n${executionDisclosure.replySuffix}`
         : baseProposalMessage;
@@ -983,8 +983,10 @@ const conversationHistory = thread.conversationHistory;
           convoScrollRef.current.scrollTop += e.deltaY;
         }
       }}
-      className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+      className="fe2-voice-layout flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
+      <aside className="fe2-voice-aside" aria-label="Voice studio guide"><img src="/art/voice.webp" alt="" /><div className="fe2-voice-aside-copy"><span className="fe2-kicker">THE VOICE STUDIO</span><h2>Say it your way.</h2><p>A private moment to speak freely. Read the preview, make any changes, then save when it feels right.</p><ol><li><span>01</span> Speak or type</li><li><span>02</span> Review the details</li><li><span>03</span> Save your entry</li></ol></div></aside>
+      <div className="fe2-voice-content">
       <div className="mb-3 shrink-0">
         <PageHeader
           title="Voice Capture"
@@ -1591,9 +1593,10 @@ const conversationHistory = thread.conversationHistory;
                     key={sym.key}
                     type="button"
                     onClick={() => toggleSymptom(sym.key)}
+                    aria-pressed={isSelected}
                     className={`px-2.5 py-1 rounded-full text-xs transition-all cursor-pointer ${
                       isSelected
-                        ? "liquid-glass-button text-violet-950 font-bold shadow-xs border-violet-200"
+                        ? "liquid-glass-button fe2-symptom-selected font-bold shadow-xs"
                         : "liquid-glass-pill text-stone-600 hover:text-stone-900"
                     }`}
                   >
@@ -1634,7 +1637,7 @@ const conversationHistory = thread.conversationHistory;
               </button>
             </div>
           )}
-          <div className="sticky bottom-0 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 pt-4 border-t border-stone-200/50">
+          <div className="fe2-review-actions flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 pt-4 border-t border-stone-200/50">
             <button
               type="button"
               onClick={handleDiscard}
@@ -1810,6 +1813,7 @@ const conversationHistory = thread.conversationHistory;
             </details>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

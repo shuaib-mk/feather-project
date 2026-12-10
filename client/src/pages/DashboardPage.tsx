@@ -51,7 +51,7 @@ export function DashboardPage() {
     periods.some((p) => p.startDate <= todayStr() && (p.endDate ? p.endDate >= todayStr() : p.startDate === todayStr()));
 
   return (
-    <div className="space-y-6">
+    <div className="fe2-dashboard space-y-6">
       <PageHeader
         title="Cycle Overview"
         subtitle={getDayGreeting() + " \u00b7 here's where your cycle stands."}
@@ -85,26 +85,18 @@ export function DashboardPage() {
         </div>
       )}
 
-      <section className="fe-hero relative overflow-hidden rounded-[28px] p-6 sm:p-8 lg:p-10" aria-label="Cycle at a glance">
-        <div className="relative z-10 grid items-center gap-8 md:grid-cols-[minmax(0,1fr)_15rem]">
-          <div className="max-w-xl">
-            <span className="fe-eyebrow">A little space for you</span>
-            <h2 className="mt-4 font-serif text-[2.1rem] leading-[1.1] tracking-tight sm:text-[3rem]">
-              {isDiscreet ? "Your cycle, your pace." : hasHistory && stats.nextPeriodDate ? "A clearer picture of your cycle." : "Begin with what you remember."}
-            </h2>
-            <p className="mt-3 max-w-md text-sm leading-relaxed text-white/80">
-              {hasHistory ? "Your logged days and estimated window, together in one calm place. Estimates can shift as you add more history." : "Say or type a period start, even if you only remember it relative to a holiday. Check every detail before saving."}
-            </p>
-            <div className="mt-6 flex flex-wrap gap-2.5">
-              <Link to="/voice" className="fe-hero-button inline-flex min-h-[46px] items-center rounded-full px-5 text-sm font-semibold">Log an entry <span aria-hidden="true" className="ml-3">↗</span></Link>
-              <Link to="/calendar" className="fe-hero-secondary inline-flex min-h-[46px] items-center rounded-full px-5 text-sm font-semibold">Open calendar</Link>
-            </div>
-          </div>
-          <div className="fe-hero-orbit mx-auto flex size-48 flex-col items-center justify-center rounded-full text-center sm:size-56" aria-label={isDiscreet ? "Cycle estimate hidden" : stats.nextPeriodDate ? `Estimated date ${prettyDate(stats.nextPeriodDate)}` : "Waiting for cycle history"}>
-            <span className="text-[10px] font-bold uppercase tracking-[.2em] text-white/70">{isDiscreet ? "Private" : stats.nextPeriodDate ? "Most likely" : "Your space"}</span>
-            <span className="mt-2 font-serif text-2xl leading-tight text-white">{isDiscreet ? "•••" : stats.nextPeriodDate ? shortDay(stats.nextPeriodDate) : "Feather"}</span>
-            <span className="mt-1 text-[11px] text-white/70">{isDiscreet ? "Details hidden" : stats.nextPeriodDate ? "Estimated start" : "Start when ready"}</span>
-          </div>
+      <section className="fe2-home-feature" aria-label="Cycle at a glance">
+        <img src="/art/bloom.webp" alt="" className="fe2-home-art" />
+        <div className="fe2-home-feature-copy">
+          <span className="fe2-kicker">A LITTLE SPACE FOR YOU</span>
+          <h2>{isDiscreet ? "Your cycle, your pace." : hasHistory && stats.nextPeriodDate ? "Find your rhythm." : "Every story begins somewhere."}</h2>
+          <p>{hasHistory ? "Your recorded days and estimated window, together in one quiet place. Estimates may shift as your story grows." : "Start with what you remember. Speak it, type it, and review every detail before it becomes part of your story."}</p>
+          <div className="fe2-home-actions"><Link to="/voice" className="fe2-primary-action"><img src="/icons/voice.svg" alt="" /> Add an entry</Link><Link to="/calendar" className="fe2-text-action">Explore calendar <span aria-hidden="true">↗</span></Link></div>
+        </div>
+        <div className="fe2-home-date" aria-label={isDiscreet ? "Cycle estimate hidden" : stats.nextPeriodDate ? `Estimated date ${prettyDate(stats.nextPeriodDate)}` : "Waiting for cycle history"}>
+          <span>{isDiscreet ? "PRIVATE VIEW" : stats.nextPeriodDate ? "NEXT ESTIMATE" : "A FRESH START"}</span>
+          <strong>{isDiscreet ? "•••" : stats.nextPeriodDate ? shortDay(stats.nextPeriodDate) : "You"}</strong>
+          <small>{isDiscreet ? "Details hidden" : stats.nextPeriodDate ? "Based on your logs" : "Begin when ready"}</small>
         </div>
       </section>
 
@@ -127,7 +119,7 @@ export function DashboardPage() {
       ) : (
         <>
           {/* Key Cycle Statistics Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="fe2-metric-strip grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div
               className={`liquid-glass-card rounded-[20px] p-4 space-y-1 min-w-0 ${isDiscreet ? "cursor-pointer" : ""}`}
               onClick={isDiscreet ? () => toggleReveal("nextEstimate") : undefined}
@@ -362,8 +354,10 @@ export function DashboardPage() {
 
         </>
       )}
-      <NextThirtyDaysStrip />
-      <PlanAroundIt maskWhenDiscreet />
+      <div className="fe2-home-planning">
+        <NextThirtyDaysStrip />
+        <PlanAroundIt maskWhenDiscreet />
+      </div>
     </div>
   );
 }

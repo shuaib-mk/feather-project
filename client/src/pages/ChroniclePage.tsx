@@ -85,7 +85,7 @@ export function ChroniclePage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="fe2-chronicle-screen space-y-6">
       <PageHeader
         title="Chronicle"
         subtitle="Every period and daily note you have saved, newest first."

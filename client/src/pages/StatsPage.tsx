@@ -11,7 +11,7 @@ export function StatsPage() {
   const view = toStatsView(stats.statistics);
   const maxLen = view.last12Lengths.length ? Math.max(...view.last12Lengths) : 0;
   return (
-    <div className="space-y-6">
+    <div className="fe2-cycles-screen space-y-6">
       <PageHeader title="Your cycles" subtitle="Summary of the cycles you have logged on this device." />
       {!view.hasEnoughData ? (
         <div className="liquid-glass-card rounded-[24px] p-6 space-y-3">
