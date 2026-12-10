@@ -16,6 +16,7 @@ export function AppLayout({ children }: AppLayoutProps) {
   const location = useLocation();
   const { clearThread } = useVoiceThread();
   const isVoicePage = location.pathname === "/voice";
+  const sectionName = ({ "/": "Overview", "/calendar": "Calendar", "/stats": "Cycles", "/chronicle": "History", "/vault": "Privacy & data", "/scanner": "Diary scanner", "/settings": "Settings" } as Record<string, string>)[location.pathname] || "Your space";
   const {
     showOverdueBanner,
     dismissOverdueBanner,
@@ -73,12 +74,19 @@ export function AppLayout({ children }: AppLayoutProps) {
       <div className="feather-fixed-background" aria-hidden="true" />
 
       {/* Main Content Layout */}
-      <div className={isVoicePage ? "fixed inset-0 flex h-full w-full flex-col overflow-hidden pt-[calc(0.75rem+env(safe-area-inset-top,0px))] text-[#1a1718] antialiased" : "min-h-dvh w-full pt-[calc(1.5rem+env(safe-area-inset-top,0px))] text-[#1a1718] antialiased selection:bg-stone-200 selection:text-stone-900 md:pt-[calc(2rem+env(safe-area-inset-top,0px))]"}>
+      <div className={isVoicePage ? "fixed inset-0 flex h-full w-full flex-col overflow-hidden pt-[calc(0.75rem+env(safe-area-inset-top,0px))] text-stone-900 antialiased" : "min-h-dvh w-full pt-[calc(2rem+env(safe-area-inset-top,0px))] text-stone-900 antialiased selection:bg-teal-100 selection:text-teal-950 md:pt-6"}>
         {/* Main Spacious Canvas (Accessible Main Landmark) */}
         <main
           id="main-content"
-          className={isVoicePage ? "mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col overflow-hidden px-3 pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] sm:px-6 lg:pb-4 lg:pl-28 lg:pr-8" : "mx-auto min-h-[85dvh] w-full max-w-6xl space-y-6 px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom,20px))] sm:px-6 sm:py-3 lg:pb-12 lg:pl-28 lg:pr-8"}
+          className={isVoicePage ? "fe-main mx-auto flex min-h-0 w-full max-w-[1500px] flex-1 flex-col overflow-hidden px-3 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-6 lg:pb-4 lg:pl-[17.5rem] lg:pr-8" : "fe-main mx-auto min-h-[85dvh] w-full max-w-[1500px] space-y-6 px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom,20px))] sm:px-6 sm:py-3 lg:pb-12 lg:pl-[17.5rem] lg:pr-8"}
         >
+          {!isVoicePage && <div className="fe-topbar flex items-center justify-between gap-3 pb-2">
+            <div className="min-w-0">
+              <span className="block text-[10px] font-bold uppercase tracking-[.2em] text-teal-800">Feather / {sectionName}</span>
+              <span className="block text-xs text-stone-500">{new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</span>
+            </div>
+            <Link to="/voice" className="fe-topbar-action liquid-glass-button inline-flex min-h-[42px] items-center gap-2 rounded-full px-4 text-xs font-semibold">+ New log</Link>
+          </div>}
           {/* Persistent Discreet Mode Quick-Hide Bar */}
           {isDiscreet && (
             <div role="status" className="rounded-[20px] liquid-glass-card p-3 sm:p-3.5 flex items-center justify-between gap-3 text-xs font-sans text-stone-900 shadow-sm border border-stone-300/80">
@@ -166,7 +174,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           )}
 
           {/* Page Content */}
-          <div className={isVoicePage ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" : ""}>
+          <div className={isVoicePage ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" : "fe-page"}>
             {children}
           </div>
 
