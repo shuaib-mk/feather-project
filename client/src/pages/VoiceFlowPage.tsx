@@ -990,7 +990,7 @@ const conversationHistory = thread.conversationHistory;
       }}
       className="fe2-voice-layout flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
-      <aside className="fe2-voice-aside" aria-label="Voice studio guide"><img src="/motion/companion.svg" alt="" aria-hidden="true" /><div className="fe2-voice-aside-copy"><span className="fe2-kicker">THE VOICE STUDIO</span><h2>Say it your way.</h2><p>Speak or type, then review before saving. Free-form chat uses cloud AI; logging and calendar checks stay on this device.</p><ol><li><span>01</span> Speak or type</li><li><span>02</span> Review the details</li><li><span>03</span> Save your entry</li></ol></div></aside>
+      <aside className="fe2-voice-aside" aria-label="Voice studio guide"><img src="/motion/companion.svg" alt="" aria-hidden="true" /><img className="fe3-voice-symbol" src="/motion/voice.svg" alt="" aria-hidden="true" /><div className="fe2-voice-aside-copy"><span className="fe2-kicker">THE VOICE STUDIO</span><h2>Say it your way.</h2><p>Speak or type, then review before saving. Free-form chat uses cloud AI; logging and calendar checks stay on this device.</p><ol><li><span>01</span> Speak or type</li><li><span>02</span> Review the details</li><li><span>03</span> Save your entry</li></ol></div></aside>
       <div className="fe2-voice-content">
       <div className="mb-3 shrink-0">
         <PageHeader
