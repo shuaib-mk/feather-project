@@ -305,174 +305,113 @@ function validateAudioBuffer(buffer, mimeType, maxSeconds = 30) {
   return { valid: true, durationEstimateSeconds: Math.round(durationEstimate) };
 }
 
-// api-src/transcribe.ts
-function sendResponse(res, statusCode, data) {
-  if (res.setHeader) {
-    const _aco = corsAllowOrigin(res?.req);
-    if (_aco) res.setHeader("Access-Control-Allow-Origin", _aco);
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+// api-src/_shared/http.ts
+var RequestError = class extends Error {
+  constructor(status, message, code) {
+    super(message);
+    this.status = status;
+    this.code = code;
   }
-  if (typeof res.status === "function") {
-    const s = res.status(statusCode);
-    if (s && typeof s.json === "function") {
-      return s.json(data);
+  status;
+  code;
+};
+async function readJsonBody(req, maxBytes) {
+  let raw;
+  if (req.body != null && typeof req.body === "object") {
+    const body = req.body;
+    if (Array.isArray(body) || Buffer.byteLength(JSON.stringify(body)) > maxBytes) {
+      throw new RequestError(Array.isArray(body) ? 400 : 413, "Invalid request body.", "INVALID_BODY");
     }
-    if (s && typeof s.send === "function") {
-      return s.send(JSON.stringify(data));
-    }
-    if (s && typeof s.end === "function") {
-      return s.end(JSON.stringify(data));
-    }
+    return body;
   }
-  if (typeof res.json === "function") {
-    return res.json(data);
-  }
-  if (typeof res.writeHead === "function") {
-    res.writeHead(statusCode, {
-      "Content-Type": "application/json",
-      "Access-Control-Allow-Origin": corsAllowOrigin(res?.req) || "null",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization"
-    });
-    return res.end(JSON.stringify(data));
-  }
-  if (typeof res.end === "function") {
-    return res.end(JSON.stringify(data));
-  }
-}
-async function getRequestBody(req) {
-  if (req.body) {
-    if (typeof req.body === "string") {
-      try {
-        return JSON.parse(req.body);
-      } catch {
-        return {};
-      }
-    }
-    return req.body;
-  }
-  try {
+  if (typeof req.body === "string") {
+    raw = req.isBase64Encoded ? Buffer.from(req.body, "base64").toString("utf8") : req.body;
+  } else {
+    if (typeof req?.[Symbol.asyncIterator] !== "function") return {};
     const chunks = [];
-    for await (const chunk of req) chunks.push(Buffer.from(chunk));
-    const str = Buffer.concat(chunks).toString("utf8");
-    return str ? JSON.parse(str) : {};
+    let size = 0;
+    for await (const chunk of req) {
+      const bytes = Buffer.from(chunk);
+      size += bytes.length;
+      if (size > maxBytes) throw new RequestError(413, "Request is too large.", "PAYLOAD_TOO_LARGE");
+      chunks.push(bytes);
+    }
+    raw = Buffer.concat(chunks).toString("utf8");
+  }
+  if (Buffer.byteLength(raw) > maxBytes) throw new RequestError(413, "Request is too large.", "PAYLOAD_TOO_LARGE");
+  try {
+    const value = JSON.parse(raw || "{}");
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("not an object");
+    return value;
   } catch {
-    return {};
+    throw new RequestError(400, "Request must contain a JSON object.", "INVALID_JSON");
   }
 }
+function reply(req, res, status, data) {
+  const headers = {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store"
+  };
+  const origin = corsAllowOrigin(req);
+  if (origin) headers["Access-Control-Allow-Origin"] = origin;
+  if (!res && req?.httpMethod) return { statusCode: status, headers, body: JSON.stringify(data) };
+  if (res?.setHeader) for (const [key, value] of Object.entries(headers)) res.setHeader(key, value);
+  if (typeof res?.status === "function") return res.status(status).json(data);
+  if (typeof res?.writeHead === "function") {
+    res.writeHead(status, headers);
+    return res.end(JSON.stringify(data));
+  }
+  return { statusCode: status, headers, body: JSON.stringify(data) };
+}
+function preflight(req, res) {
+  const headers = {
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Custom-Api-Key, X-Custom-Base-Url, X-Custom-Model, X-Custom-Provider"
+  };
+  const origin = corsAllowOrigin(req);
+  if (origin) headers["Access-Control-Allow-Origin"] = origin;
+  if (!res && req?.httpMethod) return { statusCode: 204, headers, body: "" };
+  if (res?.setHeader) for (const [key, value] of Object.entries(headers)) res.setHeader(key, value);
+  if (typeof res?.status === "function") return res.status(204).end();
+  if (typeof res?.writeHead === "function") {
+    res.writeHead(204, headers);
+    return res.end();
+  }
+  return { statusCode: 204, headers, body: "" };
+}
+
+// api-src/transcribe.ts
+var MAX_BODY_BYTES = 6 * 1024 * 1024;
+var INVALID_AUDIO = "Couldn't hear that \u2014 try again or type it";
 async function handler(req, res) {
-  if (req.method === "OPTIONS" || req.httpMethod === "OPTIONS") {
-    if (res && res.setHeader) {
-      const _aco = corsAllowOrigin(res?.req);
-      if (_aco) res.setHeader("Access-Control-Allow-Origin", _aco);
-      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
-      if (typeof res.status === "function") return res.status(204).end();
-      if (typeof res.writeHead === "function") {
-        res.writeHead(204);
-        return res.end();
-      }
-    }
-    return {
-      statusCode: 204,
-      headers: {
-        "Access-Control-Allow-Origin": corsAllowOrigin(res?.req) || "null",
-        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization"
-      },
-      body: ""
-    };
-  }
-  const protection = checkStatelessProtection(req, {
-    endpointName: "transcribe",
-    maxBodyBytes: 6 * 1024 * 1024
-    // 60s of 24 kHz mono WAV is ~3.9 MB as base64 JSON; note Vercel's platform body limit is ~4.5 MB, so longer clips cannot be uploaded on Vercel regardless of this setting,
-  });
-  if (!protection.allowed) {
-    const status = protection.statusCode || 429;
-    const errorBody = { error: protection.error, code: protection.code };
-    if (!res && req && req.httpMethod) {
-      return {
-        statusCode: status,
-        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": corsAllowOrigin(res?.req) || "null" },
-        body: JSON.stringify(errorBody)
-      };
-    }
-    return sendResponse(res, status, errorBody);
-  }
-  if (!res && req && req.httpMethod) {
-    if (req.httpMethod !== "POST") {
-      return {
-        statusCode: 405,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ error: "Method not allowed" })
-      };
-    }
-    try {
-      const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
-      const { audioBase64, mimeType, languageHint } = body;
-      if (!audioBase64) {
-        return {
-          statusCode: 400,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ error: "Missing audioBase64 data" })
-        };
-      }
-      const buffer = Buffer.from(audioBase64, "base64");
-      const audioCheck = validateAudioBuffer(buffer, mimeType || "audio/wav", 60);
-      if (!audioCheck.valid) {
-        return {
-          statusCode: 400,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ error: audioCheck.error, code: "AUDIO_TOO_LONG" })
-        };
-      }
-      const result = await transcribeAudio(buffer, mimeType || "audio/wav", languageHint);
-      if (result.error) {
-        return {
-          statusCode: result.statusCode || 500,
-          headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": corsAllowOrigin(res?.req) || "null" },
-          body: JSON.stringify({ error: "Couldn't hear that \u2014 try again or type it" })
-        };
-      }
-      return {
-        statusCode: 200,
-        headers: {
-          "Content-Type": "application/json",
-          "Access-Control-Allow-Origin": corsAllowOrigin(res?.req) || "null"
-        },
-        body: JSON.stringify(result)
-      };
-    } catch (err) {
-      console.error("[api] upstream error:", err?.message || err);
-      return {
-        statusCode: 500,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ error: "Couldn't hear that \u2014 try again or type it" })
-      };
-    }
-  }
-  if (req.method !== "POST") {
-    return sendResponse(res, 405, { error: "Method not allowed" });
-  }
+  const method = req?.method || req?.httpMethod;
+  if (method === "OPTIONS") return preflight(req, res);
+  if (method !== "POST") return reply(req, res, 405, { error: "Method not allowed" });
+  const protection = checkStatelessProtection(req, { endpointName: "transcribe", maxBodyBytes: MAX_BODY_BYTES });
+  if (!protection.allowed) return reply(req, res, protection.statusCode || 429, { error: protection.error, code: protection.code });
   try {
-    const body = await getRequestBody(req);
-    const { audioBase64, mimeType, languageHint } = body;
-    if (!audioBase64) {
-      return sendResponse(res, 400, { error: "Missing audioBase64 data" });
+    const { audioBase64, mimeType, languageHint } = await readJsonBody(req, MAX_BODY_BYTES);
+    if (typeof audioBase64 !== "string" || !audioBase64 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(audioBase64)) {
+      return reply(req, res, 400, { error: "Provide a valid base64 audio recording.", code: "INVALID_AUDIO" });
     }
+    if (mimeType != null && !["audio/wav", "audio/wave", "audio/x-wav"].includes(mimeType)) return reply(req, res, 400, { error: "Send a WAV recording.", code: "INVALID_AUDIO_FORMAT" });
     const buffer = Buffer.from(audioBase64, "base64");
+    if (buffer.length < 1e3) return reply(req, res, 400, { error: INVALID_AUDIO, code: "AUDIO_TOO_SHORT" });
+    if (buffer.toString("ascii", 0, 4) !== "RIFF" || buffer.toString("ascii", 8, 12) !== "WAVE") return reply(req, res, 400, { error: "Send a WAV recording.", code: "INVALID_AUDIO_FORMAT" });
     const audioCheck = validateAudioBuffer(buffer, mimeType || "audio/wav", 60);
-    if (!audioCheck.valid) {
-      return sendResponse(res, 400, { error: audioCheck.error, code: "AUDIO_TOO_LONG" });
+    if (!audioCheck.valid) return reply(req, res, 413, { error: audioCheck.error, code: "AUDIO_TOO_LONG" });
+    if (!getConfig().metaApiKey) return reply(req, res, 503, { error: "Cloud transcription is not configured. Try typing your entry.", code: "TRANSCRIPTION_UNAVAILABLE" });
+    const result = await transcribeAudio(buffer, mimeType || "audio/wav", typeof languageHint === "string" ? languageHint : void 0);
+    if (result.error) {
+      const status = result.statusCode === 413 ? 413 : result.statusCode === 429 ? 429 : 502;
+      const error = status === 429 ? "Transcription is busy. Try again shortly." : status === 413 ? "That recording is too long. Try a shorter one." : "Transcription failed. Try again or type your entry.";
+      return reply(req, res, status, { error, code: "TRANSCRIPTION_FAILED" });
     }
-    const result = await transcribeAudio(buffer, mimeType || "audio/wav", languageHint);
-    if (result.error) return sendResponse(res, result.statusCode || 500, { error: "Couldn't hear that \u2014 try again or type it" });
-    return sendResponse(res, 200, result);
-  } catch (err) {
-    console.error("[transcribe] upstream error:", err?.message || err);
-    return sendResponse(res, 500, { error: "Couldn't hear that \u2014 try again or type it" });
+    return reply(req, res, 200, result);
+  } catch (failure) {
+    if (failure instanceof RequestError) return reply(req, res, failure.status, { error: failure.message, code: failure.code });
+    console.error("[transcribe] request failed");
+    return reply(req, res, 500, { error: "Transcription failed. Try again or type your entry.", code: "TRANSCRIPTION_FAILED" });
   }
 }
 var transcribe_default = handler;
