@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { handler } from "../agent";
 import { sendAgentMessage } from "../../ai/frontend/aiClient";
 import { describeAiExecution } from "../../client/src/lib/aiExecutionDisclosure";
+import { classifyReasoningIntent } from "../../ai/backend/intent";
 
 const originalFetch = globalThis.fetch;
 const originalKey = process.env.GROQ_API_KEY;
@@ -12,6 +13,29 @@ const replies = new Map([
   ["Recommend a book about periods", "A general menstrual health guide could be a useful starting point."],
 ]);
 
+const privateMarker = "private saved cycle or calendar detail";
+const populatedContext = {
+  currentDate: "2026-12-10",
+  recentEntry: { date: "2026-12-09", flow: "heavy", symptoms: [privateMarker], notes: privateMarker },
+  recentEntries: [{ date: "2026-12-09", notes: privateMarker }],
+  pendingEntry: { date: "2026-12-08", notes: privateMarker },
+  pendingEvents: [{ title: privateMarker, date: "2026-12-20" }],
+  events: [{ title: privateMarker, date: "2026-12-21" }],
+  matchedEvents: [{ title: privateMarker, date: "2026-12-22" }],
+  periods: [{ startDate: "2026-12-01", notes: privateMarker }],
+  logs: [{ logDate: "2026-12-09", notes: privateMarker }],
+  cycleStats: { lastPeriodStart: "2026-12-01" },
+  runningMemory: privateMarker,
+  retrievedSummary: privateMarker,
+  previousAssistantMessage: privateMarker,
+  openQuestion: privateMarker,
+};
+const chatHistory = [
+  { role: "user", content: "An older turn", privateField: privateMarker },
+  ...Array.from({ length: 5 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `Recent turn ${i}`, privateField: privateMarker })),
+];
+assert.equal(classifyReasoningIntent("Recommend a book about periods", { hasPendingTarget: true }), "logging");
+
 try {
   process.env.GROQ_API_KEY = "server-test-placeholder";
   let upstreamCalls = 0;
@@ -20,6 +44,16 @@ try {
     if (String(url) === "/api/agent") {
       routeCalls++;
       assert.equal((init?.headers as Record<string, string>)?.["x-custom-api-key"], undefined);
+      const browserBody = JSON.parse(String(init?.body));
+      if (browserBody.message === "Recommend a book about periods") {
+        assert.deepEqual(Object.keys(browserBody).sort(), ["context", "conversationHistory", "message"].sort());
+        assert.deepEqual(browserBody.context, { currentDate: "2026-12-10" });
+        assert.equal(browserBody.conversationHistory.length, 5);
+        assert.ok(browserBody.conversationHistory.every((turn: any) => Object.keys(turn).sort().join() === "content,role"));
+        assert.doesNotMatch(JSON.stringify(browserBody), /private saved cycle or calendar detail/);
+        for (const field of ["recentEntry", "recentEntries", "pendingEntry", "pendingEvents", "events", "matchedEvents", "periods", "logs", "cycleStats", "runningMemory", "retrievedSummary", "previousAssistantMessage", "openQuestion"])
+          assert.equal(Object.hasOwn(browserBody.context, field), false, `${field} must stay on the device`);
+      }
       const result = await handler({ httpMethod: "POST", headers: { host: "feather.example", origin: "https://feather.example" }, body: init?.body });
       return new Response(result.body, { status: result.statusCode, headers: result.headers });
     }
@@ -38,7 +72,9 @@ try {
   }) as typeof fetch;
 
   for (const [prompt, expected] of replies) {
-    const result = await sendAgentMessage(prompt, { currentDate: "2026-12-10", runningMemory: "private vault marker" });
+    const result = await sendAgentMessage(prompt,
+      prompt === "Recommend a book about periods" ? populatedContext : { currentDate: "2026-12-10", runningMemory: "private vault marker" },
+      prompt === "Recommend a book about periods" ? chatHistory : []);
     assert.equal(result.message, expected);
     assert.equal(result.mode, "live");
     assert.equal(result.modeReason, "Server Groq key");
@@ -48,6 +84,25 @@ try {
   }
   assert.equal(routeCalls, replies.size);
   assert.equal(upstreamCalls, replies.size);
+
+  // The 429 retry must use the same minimal body, not compactContextForRateRetry.
+  const retryBodies: any[] = [];
+  globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    assert.equal(String(url), "/api/agent");
+    retryBodies.push(JSON.parse(String(init?.body)));
+    return new Response(retryBodies.length === 1
+      ? JSON.stringify({ error: "Please retry" })
+      : JSON.stringify({ message: "A useful answer", mode: "live" }), { status: retryBodies.length === 1 ? 429 : 200 });
+  }) as typeof fetch;
+  await sendAgentMessage("Recommend a book about periods", populatedContext, chatHistory);
+  assert.equal(retryBodies.length, 2);
+  assert.deepEqual(retryBodies[0], retryBodies[1]);
+  assert.doesNotMatch(JSON.stringify(retryBodies), /private saved cycle or calendar detail/);
+
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    assert.equal(String(url), "/api/agent");
+    return new Response(JSON.stringify({ message: "A response", mode: "live" }), { status: 200 });
+  }) as typeof fetch;
 
   const beforeLocal = routeCalls;
   const log = await sendAgentMessage("Period started today, medium flow", { currentDate: "2026-12-10" });

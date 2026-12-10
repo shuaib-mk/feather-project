@@ -1,4 +1,4 @@
-import { parseLocally, hasClearLogStatement, resolveAuthoritativeDecision } from "../backend/agent";
+import { parseLocally, hasClearLogStatement, resolveAuthoritativeDecision, sanitizeConversationHistory } from "../backend/agent";
 import type { AgentResult, StructuredEntry } from "../backend/agent";
 import { checkMedicalAdviceGuardrail, getGuardrailResponseMessage, checkSevereSymptomEscalation } from "../backend/guardrail";
 import type { VisionDiaryResult } from "../backend/vision";
@@ -337,8 +337,9 @@ export async function sendAgentTransport(
   if (message.length > MAX_PROMPT_CHARS) {
     return { message: OVER_LIMIT_MESSAGE, entry: null, entries: [], plannedEvents: [], needsClarification: true, clarificationQuestion: OVER_LIMIT_MESSAGE, activityTrail: [{ step: "Input limit", detail: OVER_LIMIT_MESSAGE, status: "clarify" }], toolCalls: [], mode: "offline", modeReason: "Offline parser — input over 1,000 characters", isOfflineFallback: false, canRetryLive: false } as ClientAgentResult;
   }
+  const freeForm = isFreeFormChat(message, context, conversationHistory);
   const hasUserKey = Boolean(context?.customApiKey || (typeof window !== "undefined" && loadUserAiSettings()?.apiKey));
-  if (!hasUserKey && !isFreeFormChat(message, context, conversationHistory)) {
+  if (!hasUserKey && !freeForm) {
     const local = noKeyOnDeviceResult(message, context, conversationHistory);
     if (local.entry || local.entries?.length || local.plannedEvents?.length || local.planOverlaps?.length ||
         local.kind === "own_data_answer" || local.responseType === "refusal" || local.careSignpost) return local;
@@ -353,7 +354,7 @@ export async function sendAgentTransport(
     }, effectiveWatchdog);
   });
   try {
-    return await Promise.race([sendAgentMessageInner(message, context, conversationHistory, onRetry, effectiveAttemptTimeout), watchdog]);
+    return await Promise.race([sendAgentMessageInner(message, context, conversationHistory, freeForm, onRetry, effectiveAttemptTimeout), watchdog]);
   } finally {
     clearTimeout(timer);
   }
@@ -370,6 +371,7 @@ async function sendAgentMessageInner(
   message: string,
   context: any = {},
   conversationHistory: any[] = [],
+  freeForm = false,
   onRetry?: (attempt: number, totalAttempts: number) => void,
   attemptTimeoutMs: number = AGENT_TIMEOUT_MS,
 ): Promise<ClientAgentResult> {
@@ -407,12 +409,31 @@ async function sendAgentMessageInner(
     customContext.customProvider = userAi.provider;
   }
 
+  // An explicitly supplied user key also belongs in headers for free-form
+  // requests, so the server can use it without receiving the original context.
+  if (freeForm && !customHeaders["x-custom-api-key"] && typeof context?.customApiKey === "string" && context.customApiKey.trim()) {
+    customHeaders["x-custom-api-key"] = context.customApiKey.trim();
+    if (typeof context.customBaseUrl === "string") customHeaders["x-custom-base-url"] = context.customBaseUrl;
+    if (typeof context.customModel === "string") customHeaders["x-custom-model"] = context.customModel;
+    if (typeof context.customProvider === "string") customHeaders["x-custom-provider"] = context.customProvider;
+  }
+
   const provider =
     context.provider ||
     customContext.customProvider ||
     (typeof window !== "undefined" && window.localStorage.getItem("feather_use_baseten") === "true"
       ? "baseten"
       : "meta");
+
+  // Routing may inspect saved data on-device. Do not serialize that context for
+  // free-form chat: the server's Groq request is not the first privacy boundary.
+  const freeFormBody = {
+    message,
+    context: typeof context?.currentDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(context.currentDate)
+      ? { currentDate: context.currentDate }
+      : {},
+    conversationHistory: sanitizeConversationHistory(conversationHistory),
+  };
 
   let failReason = "The live AI couldn't be reached, so this was handled on your device.";
   try {
@@ -423,7 +444,7 @@ async function sendAgentMessageInner(
     const res = await fetchWithTimeoutAndRetry("/api/agent", {
       method: "POST",
       headers: customHeaders,
-      body: JSON.stringify({
+      body: JSON.stringify(freeForm ? freeFormBody : {
         message,
         context: { ...context, ...customContext, provider },
         conversationHistory,
@@ -457,7 +478,7 @@ async function sendAgentMessageInner(
       const retry = await fetchWithTimeoutAndRetry("/api/agent", {
         method: "POST",
         headers: customHeaders,
-        body: JSON.stringify({
+        body: JSON.stringify(freeForm ? freeFormBody : {
           message,
           context: { ...retryContext, ...customContext, provider },
           conversationHistory: conversationHistory.slice(-4),
