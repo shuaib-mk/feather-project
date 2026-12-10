@@ -136,6 +136,7 @@ const agentMode = thread.agentMode;
     isRecording,
     durationSeconds,
     audioBlob,
+    audioUrl,
     waveformLevels,
     permissionError,
     startRecording,
@@ -153,6 +154,7 @@ const agentMode = thread.agentMode;
   const [aiSettings, setAiSettings] = useState(() => loadUserAiSettings());
   const [isWebSpeechActive, setIsWebSpeechActive] = useState<boolean>(false);
   const [voiceDraft, setVoiceDraft] = useState<string | null>(null);
+  const [voiceError, setVoiceError] = useState<{ kind: "transcribe" | "agent"; message: string } | null>(null);
   const voiceDraftRef = useRef<HTMLTextAreaElement | null>(null);
   const webSpeechRecognizerRef = useRef<WebSpeechRecognizer | null>(null);
   const liveSpokenTextRef = useRef<string>("");
@@ -172,6 +174,7 @@ const agentMode = thread.agentMode;
     }
     liveSpokenTextRef.current = "";
     setVoiceDraft(null);
+    setVoiceError(null);
     setTranscript("");
     setIsWebSpeechActive(true);
     setActivityTrail([{ step: "Voice Recognition", detail: "Listening via Browser Web Speech...", status: "pending" }]);
@@ -207,6 +210,7 @@ const agentMode = thread.agentMode;
     liveSpokenTextRef.current = "";
     if (final) {
       setVoiceDraft(final);
+      setVoiceError(null);
       setActivityTrail([{ step: "Voice Recognition", detail: `Recognized: "${final}"`, status: "done" }]);
     } else {
       setAgentMessage("Couldn't hear that — try again or type it");
@@ -223,8 +227,8 @@ const agentMode = thread.agentMode;
 
   const effectiveIsRecording = isRecording || isWebSpeechActive;
   useEffect(() => {
-    if (voiceDraft !== null && !effectiveIsRecording) voiceDraftRef.current?.focus();
-  }, [voiceDraft !== null, effectiveIsRecording]);
+    if ((voiceDraft !== null || voiceError) && !effectiveIsRecording) voiceDraftRef.current?.focus();
+  }, [voiceDraft !== null, voiceError?.kind, effectiveIsRecording]);
 
   const handleMicToggle = () => {
     const currentSettings = loadUserAiSettings();
@@ -241,6 +245,7 @@ const agentMode = thread.agentMode;
         liveSpokenTextRef.current = "";
         processedAudioRef.current = null;
         setVoiceDraft(null);
+        setVoiceError(null);
         setTranscript("");
         startRecording();
       }
@@ -250,6 +255,7 @@ const agentMode = thread.agentMode;
   const handleCancelMic = () => {
     liveSpokenTextRef.current = "";
     setVoiceDraft(null);
+    setVoiceError(null);
     if (isWebSpeechActive) {
       const recognizer = webSpeechRecognizerRef.current;
       webSpeechRecognizerRef.current = null;
@@ -336,6 +342,7 @@ const conversationHistory = thread.conversationHistory;
       setAgentMessage("");
       setTranscript("");
       setVoiceDraft(null);
+      setVoiceError(null);
       setAgentMode(null);
       setIsOfflineFallback(false);
     }
@@ -406,6 +413,7 @@ const conversationHistory = thread.conversationHistory;
 
   const handleAudioCaptured = async (blob: Blob) => {
     setIsProcessing(true);
+    setVoiceError(null);
     setRateLimitNotice(null);
     setSavedSuccessMessage(null);
     setActivityTrail([{ step: "Voice Recognition", detail: "Uploading audio to Meta Muse Transcribe...", status: "pending" }]);
@@ -413,24 +421,23 @@ const conversationHistory = thread.conversationHistory;
     try {
       const res = await transcribeAudioBlob(blob, selectedLanguage === "auto" ? undefined : selectedLanguage);
 
-      if (res.rateLimited) {
-        setRateLimitNotice(res.error || "Demo rate limit reached.");
-      }
-
       if (res.text && res.text.trim()) {
         setVoiceDraft(res.text.trim());
         markVoiceTiming("transcribed");
         setActivityTrail([{ step: "Voice Recognition", detail: `Transcribed (${res.language || "multilingual"}): "${res.text}"`, status: "done" }]);
       } else {
-        setTranscript("");
-        setAgentMessage(res.error || "Couldn't hear that — try again or type it");
-        setActivityTrail([{ step: "Voice Recognition", detail: res.error || "Acoustic detection ended without text", status: "done" }]);
+        setVoiceError({
+          kind: "transcribe",
+          message: res.rateLimited
+            ? "Transcription is busy right now. Your recording is still here; try again shortly."
+            : "We couldn't transcribe this recording. Your audio is still here; try again or type what you said.",
+        });
+        setActivityTrail([{ step: "Voice Recognition", detail: "Transcription unavailable; recording kept for retry", status: "clarify" }]);
       }
-    } catch (err: any) {
-      console.error("Transcription error:", err);
-        setTranscript("");
-      setAgentMessage("Couldn't hear that — try again or type it");
-      setActivityTrail([{ step: "Voice Recognition", detail: "Audio stream error", status: "clarify" }]);
+    } catch (err) {
+      console.warn("Transcription unavailable; recording kept for retry", err);
+      setVoiceError({ kind: "transcribe", message: "We couldn't transcribe this recording. Your audio is still here; try again or type what you said." });
+      setActivityTrail([{ step: "Voice Recognition", detail: "Transcription unavailable; recording kept for retry", status: "clarify" }]);
     } finally {
       setIsProcessing(false);
     }
@@ -479,6 +486,8 @@ const conversationHistory = thread.conversationHistory;
     // A new submission is a new turn even when its wording is identical.
     archivedPairRef.current = null;
     setRetryNotice(null);
+    setVoiceError(null);
+    setLiveFallback(null);
     setPipelineStage("thinking");
     markVoiceTiming("send");
     setRateLimitNotice(null);
@@ -592,6 +601,16 @@ const conversationHistory = thread.conversationHistory;
         (attempt, total) => setRetryNotice("The live AI was slow, retrying… Reaching the AI (attempt " + attempt + " of " + total + ")"),
       );
 
+      if (source === "voice" && res.rateLimited) {
+        setVoiceDraft(promptText);
+        setVoiceError({ kind: "agent", message: "The AI is busy right now. Your transcript is safe; try again shortly." });
+        return;
+      }
+      if (source === "voice" && res.canRetryLive) {
+        setVoiceDraft(promptText);
+        setVoiceError({ kind: "agent", message: "The live AI couldn't finish. Your transcript is safe; try again or review any on-device result below." });
+      }
+
       const hasSlip = !!res.entry || !!((res as any).entries && (res as any).entries.length > 0) || !!((res as any).plannedEvents && (res as any).plannedEvents.length > 0) || !!(res.planOverlaps && res.planOverlaps.length > 0);
       const executionDisclosure = describeAiExecution(res, Boolean(aiSettings.apiKey.trim()));
       const baseProposalMessage = previewMessage(res);
@@ -628,7 +647,7 @@ const conversationHistory = thread.conversationHistory;
         setToolCalls(res.toolCalls);
       }
       setIsOfflineFallback(Boolean(res.isOfflineFallback));
-      setLiveFallback(res.canRetryLive && res.fallbackReason ? { reason: res.fallbackReason, text: promptText, pending: activePendingEntry, source } : null);
+      setLiveFallback(source !== "voice" && res.canRetryLive && res.fallbackReason ? { reason: res.fallbackReason, text: promptText, pending: activePendingEntry, source } : null);
       setAgentMode(res);
       const extractedEvents = (res as any).plannedEvents?.length
         ? (res as any).plannedEvents.map((e: any) => ({ ...e, title: sanitizeEventTitle(e.title || e.name || "Event") }))
@@ -706,9 +725,14 @@ const conversationHistory = thread.conversationHistory;
 
       // (History archiving moved to pipeline start so the live turn is the
       // single source of truth; see the archive block above.)
-    } catch (err: any) {
-      console.error("Agent error:", err);
-      setAgentMessage(err.message || "Could not process request.");
+    } catch (err) {
+      console.warn("Agent request unavailable", err);
+      if (source === "voice") {
+        setVoiceDraft(promptText);
+        setVoiceError({ kind: "agent", message: "Feather couldn't process this message. Your transcript is safe; try again." });
+      } else {
+        setAgentMessage("Feather couldn't process this message. Please try again.");
+      }
     } finally {
       setIsProcessing(false);
       setRetryNotice(null);
@@ -733,6 +757,7 @@ const conversationHistory = thread.conversationHistory;
     const text = voiceDraft?.trim();
     if (!text || isProcessing || text.length > 1000) return;
     setVoiceDraft(null);
+    setVoiceError(null);
     runAgentPipeline(text, undefined, "voice");
   };
 
@@ -805,6 +830,8 @@ const conversationHistory = thread.conversationHistory;
       setSavedSuccessMessage(`Entry for ${prettyDate(confirmedDate)} saved to your device vault.`);
     }
     setSavedLink({ to: "/chronicle", label: "View in Chronicle" });
+    setVoiceDraft(null);
+    setVoiceError(null);
     setSlipCorrectionText("");
     setLongPeriodWarning(null);
   };
@@ -844,6 +871,8 @@ const conversationHistory = thread.conversationHistory;
     refreshData();
     setSavedSuccessMessage(savedCount + (savedCount === 1 ? " period" : " periods") + " saved to your device vault.");
     setSavedLink({ to: "/chronicle", label: "View in Chronicle" });
+    setVoiceDraft(null);
+    setVoiceError(null);
     setBackfillRows(null);
     setBackfillLongWarn(null);
     setBackfillShortWarn(null); setBackfillLongOk(false); setBackfillShortOk(false);
@@ -875,6 +904,7 @@ const conversationHistory = thread.conversationHistory;
     setAgentMessage("");
     setTranscript("");
     setVoiceDraft(null);
+    setVoiceError(null);
     setAgentMode(null);
     setIsOfflineFallback(false);
   };
@@ -1643,24 +1673,29 @@ const conversationHistory = thread.conversationHistory;
 
         {/* Floating Prompt Bar Console */}
         <div className="voice-composer-wrap relative w-full shrink-0 px-1 pt-2">
-          {voiceDraft !== null && !effectiveIsRecording && (
+          {(voiceDraft !== null || voiceError) && !effectiveIsRecording && (
             <div className="liquid-glass-card rounded-[20px] border border-violet-200/70 p-3 sm:p-4 mb-2 space-y-2" role="group" aria-label="Review voice transcript">
-              <label htmlFor="voice-draft" className="block text-xs font-semibold text-stone-900">Check what Feather heard</label>
-              <p className="text-[11px] text-stone-600">Edit any words or dates before Feather prepares a log for you to review.</p>
+              <label htmlFor="voice-draft" className="block text-xs font-semibold text-stone-900">{voiceError?.kind === "transcribe" ? "Your recording is ready" : "Check what Feather heard"}</label>
+              {voiceError ? <p role="alert" className="rounded-xl bg-amber-50/70 border border-amber-200/70 px-3 py-2 text-xs text-amber-900">{voiceError.message}</p> : <p className="text-[11px] text-stone-600">Edit any words or dates before Feather prepares a log for you to review.</p>}
+              {voiceError?.kind === "transcribe" && audioUrl && <audio controls src={audioUrl} aria-label="Review your recording" className="w-full h-10" />}
               <textarea
                 id="voice-draft"
                 ref={voiceDraftRef}
-                value={voiceDraft}
+                value={voiceDraft ?? ""}
                 onChange={(e) => setVoiceDraft(e.target.value)}
+                placeholder={voiceError?.kind === "transcribe" ? "Or type what you said" : undefined}
                 rows={2}
                 maxLength={1000}
                 className="liquid-glass-input w-full rounded-xl p-2.5 text-sm text-stone-900 resize-y"
               />
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] text-stone-500">{voiceDraft.length}/1,000 characters</span>
+                <span className="text-[11px] text-stone-500">{(voiceDraft ?? "").length}/1,000 characters</span>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => setVoiceDraft(null)} className="liquid-glass-pill rounded-full px-4 min-h-[44px] text-xs">Discard</button>
-                  <button type="button" onClick={handleVoiceDraftSubmit} disabled={!voiceDraft.trim() || voiceDraft.length > 1000 || isProcessing} className="liquid-glass-button rounded-full px-4 min-h-[44px] text-xs font-semibold disabled:opacity-40">Send to Feather</button>
+                  <button type="button" onClick={() => { setVoiceDraft(null); setVoiceError(null); cancelRecording(); }} className="liquid-glass-pill rounded-full px-4 min-h-[44px] text-xs">Discard</button>
+                  {voiceError?.kind === "transcribe" && !voiceDraft?.trim() && audioBlob && (
+                    <button type="button" onClick={() => handleAudioCaptured(audioBlob)} disabled={isProcessing} className="liquid-glass-button rounded-full px-4 min-h-[44px] text-xs font-semibold disabled:opacity-40">Retry transcription</button>
+                  )}
+                  {voiceDraft?.trim() && <button type="button" onClick={handleVoiceDraftSubmit} disabled={voiceDraft.length > 1000 || isProcessing} className="liquid-glass-button rounded-full px-4 min-h-[44px] text-xs font-semibold disabled:opacity-40">{voiceError?.kind === "agent" ? "Retry with Feather" : "Send to Feather"}</button>}
                 </div>
               </div>
             </div>
