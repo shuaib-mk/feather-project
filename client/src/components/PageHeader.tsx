@@ -11,6 +11,8 @@ export function PageHeader({ title, subtitle, badge, actions }: PageHeaderProps)
   const image = art[title] || "bloom";
   return <header className={`fe2-page-header fe2-header-${image}`}>
     <img className="fe2-header-art" src={`/art/${image}.webp`} alt="" />
+    <img className="fe3-header-companion" src="/motion/companion.svg" alt="" aria-hidden="true" />
+    <img className="fe3-header-orbit" src="/motion/orbit.svg" alt="" aria-hidden="true" />
     <div className="fe2-header-copy">
       <span className="fe2-kicker">FEATHER / {title.toUpperCase()}</span>
       <div className="fe2-title-line"><h1>{title}</h1>{badge && <span className="fe2-header-badge">{badge}</span>}</div>
