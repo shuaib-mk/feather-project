@@ -1,14 +1,5 @@
 import { checkStatelessProtection, corsAllowOrigin } from "../ai/backend/protection";
-
-const ALLOWED_HOSTS = new Set([
-  "api.groq.com",
-  "generativelanguage.googleapis.com",
-  "openrouter.ai",
-  "api.x.ai",
-  "api.openai.com",
-  "api.meta.ai",
-  "bridge.baseten.co",
-]);
+import { safeProviderBaseUrl } from "../ai/backend/providerEndpoint";
 
 function write(res: any, req: any, status: number, body: any) {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -41,10 +32,9 @@ export async function handler(req: any, res?: any) {
     const body = await readBody(req);
     const apiKey = String(body.apiKey || "").trim();
     const model = String(body.model || "").trim();
-    const rawBaseUrl = String(body.baseUrl || "").trim().replace(/\/+$/, "");
+    const rawBaseUrl = safeProviderBaseUrl(body.baseUrl);
     if (!apiKey || !model || !rawBaseUrl) return write(res, req, 400, { success: false, message: "API key, model, and endpoint are required." });
-    const endpointUrl = new URL(rawBaseUrl);
-    if (endpointUrl.protocol !== "https:" || endpointUrl.username || endpointUrl.password || !ALLOWED_HOSTS.has(endpointUrl.hostname.toLowerCase())) {
+    if (!rawBaseUrl) {
       return write(res, req, 400, { success: false, message: "Connection tests are supported for Feather's listed HTTPS providers." });
     }
     const controller = new AbortController();
@@ -53,6 +43,7 @@ export async function handler(req: any, res?: any) {
     try {
       upstream = await fetch(rawBaseUrl + "/chat/completions", {
         method: "POST",
+        redirect: "error",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey, ...(body.provider === "openrouter" ? { "HTTP-Referer": "https://feather.app", "X-Title": "Feather" } : {}) },
         signal: controller.signal,
         body: JSON.stringify({
@@ -66,10 +57,7 @@ export async function handler(req: any, res?: any) {
       });
     } finally { clearTimeout(timeout); }
     if (!upstream.ok) {
-      const raw = await upstream.text().catch(() => "");
-      let detail = "";
-      try { const json = JSON.parse(raw); detail = json?.error?.message || String(json?.error || ""); } catch { detail = raw.slice(0, 160); }
-      return write(res, req, 200, { success: false, message: "API returned error " + upstream.status + ": " + (detail || upstream.statusText) });
+      return write(res, req, 200, { success: false, message: "API returned status " + upstream.status + ". Check the key, model, and provider settings." });
     }
     const data = await upstream.json().catch(() => null);
     const calls = data?.choices?.[0]?.message?.tool_calls;

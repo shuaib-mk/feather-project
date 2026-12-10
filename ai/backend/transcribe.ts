@@ -113,14 +113,15 @@ export async function transcribeAudio(
 
     response = await fetch(`${config.metaBaseUrl.replace(/\/$/, "")}/asr/transcribe`, {
       method: "POST",
+      redirect: "error",
       headers: { Authorization: `Bearer ${apiKey}` },
       body: formData,
     });
 
     if (!response.ok) {
       // Detail stays server-side only; the client gets a generic message.
-      const errText = await response.text().catch(() => "");
-      console.error(`[transcribe] ASR upstream ${response.status}: ${errText}`);
+      await response.text().catch(() => "");
+      console.error(`[transcribe] ASR upstream ${response.status}`);
       const statusCode = [400, 413, 429, 500].includes(response.status) ? response.status : 500;
       return { text: "", error: GENERIC_TRANSCRIBE_ERROR, statusCode };
     }

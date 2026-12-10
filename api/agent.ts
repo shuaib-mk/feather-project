@@ -30,6 +30,28 @@ function getConfig() {
   };
 }
 
+// ai/backend/providerEndpoint.ts
+var PROVIDER_HOSTS = /* @__PURE__ */ new Set([
+  "api.groq.com",
+  "generativelanguage.googleapis.com",
+  "openrouter.ai",
+  "api.x.ai",
+  "api.openai.com",
+  "api.meta.ai",
+  "bridge.baseten.co"
+]);
+function safeProviderBaseUrl(raw) {
+  if (typeof raw !== "string") return null;
+  try {
+    const url = new URL(raw);
+    const extraHosts = (process.env.ALLOWED_AI_HOSTS || "").split(",").map((host) => host.trim().toLowerCase());
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash || !(PROVIDER_HOSTS.has(url.hostname.toLowerCase()) || extraHosts.includes(url.hostname.toLowerCase()))) return null;
+    return url.href.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
 // ai/backend/eventTime.ts
 function parseEventTime(text) {
   text = text.replace(
@@ -4283,7 +4305,9 @@ async function runModelAgent(userPrompt, context = {}, conversationHistory = [])
   if (context.customApiKey && typeof context.customApiKey === "string" && context.customApiKey.trim()) {
     apiKeySource = "user";
     apiKey = context.customApiKey.trim();
-    baseUrl = (context.customBaseUrl || "https://api.groq.com/openai/v1").replace(/\/+$/, "");
+    const safeBaseUrl = safeProviderBaseUrl(context.customBaseUrl || "https://api.groq.com/openai/v1");
+    if (!safeBaseUrl) return { ...fallbackResult, mode: "offline", modeReason: "Offline parser \u2014 AI endpoint is not allowed" };
+    baseUrl = safeBaseUrl;
     const rawModel = context.customModel ? context.customModel.trim().replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212\uFE58\uFE63\uFF0D]/g, "-").replace(/\s+/g, "") : "";
     model = rawModel || "llama-3.3-70b-versatile";
   }
@@ -4367,6 +4391,7 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
         const passTools = hasAction && !isConvo;
         res = await fetch(`${baseUrl}/chat/completions`, {
           method: "POST",
+          redirect: "error",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${apiKey}`
@@ -4392,9 +4417,9 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
         status: "done"
       });
       if (!res.ok) {
-        const errorText = await res.text().catch(() => "");
+        await res.text().catch(() => "");
         clearTimeout(callTimer);
-        console.error(`[Muse Spark] API call failed ${res.status}:`, errorText);
+        console.error(`[Muse Spark] API call failed ${res.status}`);
         return { ...fallbackResult, mode: "offline", modeReason: `Offline parser \u2014 Meta model not used (Meta API error ${res.status})` };
       }
       let data;
@@ -4717,6 +4742,7 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
       try {
         const cres = await fetch(`${baseUrl}/chat/completions`, {
           method: "POST",
+          redirect: "error",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
           signal: cc.signal,
           body: JSON.stringify({
