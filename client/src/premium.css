@@ -121,3 +121,40 @@ button:not(:disabled):active, a.liquid-glass-button:active, a.liquid-glass-pill:
 @keyframes fe3-reveal { from { opacity: 0; transform: translateY(13px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 760px) { .fe3-header-companion { right: -1.5rem; width: 145px; opacity: .6; } .fe2-header-copy { max-width: 76%; } .fe3-home-companion { top: 33%; right: -2%; width: 205px; height: 48%; opacity: .85; } }
 @media (prefers-reduced-motion: reduce) { .fe3-header-companion, .fe3-header-orbit, .fe3-home-companion, .fe3-empty-companion, .fe3-sidebar-companion { display: none; } .liquid-glass-card, .fe-calendar-day, .fe2-nav-link, button, a.liquid-glass-button, a.liquid-glass-pill { transition: none; } .fe2-home-feature-copy, .fe2-page-header .fe2-header-copy { animation: none; } }
+
+/* One illustrated world: painted surfaces, raised controls, and roomy scenes. */
+:root { --fe3-ink:#183d38; --fe3-teal:#1d6c5d; --fe3-line:#b8d7c6; --fe3-cream:#fffaf0; --fe3-peach:#ffd7aa; }
+body, #root, [data-feather-app] { background: #eaf2e9; color: var(--fe3-ink); }
+.feather-fixed-background { background: radial-gradient(circle at 94% 6%, #ffe3bc 0, transparent 26%), radial-gradient(circle at 8% 74%, #d4eaca 0, transparent 33%), #eaf2e9 !important; }
+.fe2-page-header { min-height: 235px; border: 3px solid #b7d8c7; border-bottom-width: 8px; border-radius: 32px; background: radial-gradient(circle at 77% 35%, #fbf3d4 0, #c7e8cb 35%, #a8d3c0 100%); box-shadow: 0 14px 0 #83b7a4, 0 29px 44px #265a4530; }
+.fe2-page-header .fe2-header-art, .fe2-home-feature .fe2-home-art { display: none; }
+.fe2-header-voice { background: radial-gradient(circle at 77% 30%, #668d84, #285b52 55%, #163e39); border-color: #62998b; }
+.fe2-header-journal { background: radial-gradient(circle at 77% 30%, #fae5bd, #d6d2ac 50%, #c8d9bf); }
+.fe3-header-scene { position: absolute; z-index: 0; right: 2%; top: 4%; width: clamp(95px,12vw,150px); height: 72%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 8px 8px #24534335); }
+.fe2-dashboard > .fe2-page-header .fe3-header-scene { display: none; }
+.fe2-header-journal .fe2-header-copy { background: transparent; backdrop-filter: none; }
+.fe2-header-cycle { background: radial-gradient(circle at 76% 35%, #f9dfc4, #f5bca7 42%, #d5d8b0); }
+.fe2-home-feature { min-height: 455px; border: 3px solid #e0cba7; border-bottom-width: 9px; border-radius: 34px; background: radial-gradient(circle at 78% 48%, #c7e8c9, #fff6df 49%, #fce6c2 100%); box-shadow: 0 15px 0 #d9b993, 0 30px 55px #805e392b; }
+.fe2-home-feature-copy h2 { color: #175448; text-shadow: 0 3px #fff9e8; }
+.liquid-glass-card, .fe-calendar, .fe-day-details { border: 2px solid var(--fe3-line) !important; border-bottom-width: 6px !important; background: var(--fe3-cream); border-radius: 25px; box-shadow: 0 6px 0 #9ac4ad, 0 16px 35px #315e4a19; }
+.liquid-glass-card:hover { box-shadow: 0 9px 0 #9ac4ad, 0 22px 38px #315e4a22; }
+.liquid-glass-button, .fe2-primary-action, button.liquid-glass-pill { border: 2px solid #126452; border-bottom-width: 5px; box-shadow: 0 4px 0 #0e594a; background: #217b64; color: #fff; font-weight: 750; }
+.liquid-glass-button:hover, .fe2-primary-action:hover { background: #2c9477; box-shadow: 0 6px 0 #0e594a; }
+.liquid-glass-pill { border: 2px solid #b6d7c3; border-bottom-width: 4px; background: #fffaf0; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px solid #ed9a78; outline-offset: 3px; }
+.fe2-calendar-screen .fe-calendar { background: #fffdf5 !important; }
+.fe2-calendar-screen .fe-calendar-day { border: 2px solid #d8e7d8; border-bottom-width: 4px; background: #f7faef; transition: transform .2s cubic-bezier(.2,1.5,.4,1), background .2s; }
+.fe2-calendar-screen .fe-calendar-day:hover { background: #e7f4dc; }
+.fe2-calendar-screen .fe-day-details { background: #e9f4e5 !important; }
+.fe2-voice-aside { border: 3px solid #4d9b83; border-bottom-width: 8px; box-shadow: 0 12px 0 #2d7768; }
+.fe2-voice-aside > img { height: 46%; }
+.fe2-voice-aside > .fe3-voice-symbol { position: absolute; right: 4%; top: 4%; width: 72px; height: 72px; background: transparent; }
+.fe2-voice-content .voice-workspace { border: 3px solid #aed6bf; border-bottom-width: 7px; background: #fffdf5; }
+.fe2-chronicle-screen > .space-y-3::before { width: 4px; border-radius: 4px; background: #63b18f; }
+.fe2-chronicle-screen > .space-y-3 > div { background: #fffaf0; border-left-width: 8px !important; }
+.fe2-cycles-screen > .grid.grid-cols-2 > div { background: #f4f8e8; }
+.fe2-cycles-screen > .grid.grid-cols-2 > div:first-child { background: #225f52 !important; }
+.fe2-settings-screen > .liquid-glass-card, .fe2-vault-screen > .liquid-glass-card, .fe2-scanner-screen > .liquid-glass-card { background: #fffdf5; }
+.fe2-scanner-screen > .liquid-glass-card:nth-child(2) { background: radial-gradient(circle at 88% 15%, #d9efdb, #fffdf5 48%); }
+@media (max-width:760px) { .fe2-page-header { min-height: 190px; border-radius: 24px; } .fe2-home-feature { min-height: 490px; } .fe3-home-companion { top: 36%; } .fe3-header-scene { width: 90px; right: 1%; bottom: 0; top: auto; opacity: .7; } }
+@media (prefers-reduced-motion:reduce) { .fe3-header-scene, .fe2-voice-aside > .fe3-voice-symbol { display:none; } }
