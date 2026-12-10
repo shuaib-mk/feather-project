@@ -87,6 +87,7 @@ export function DashboardPage() {
 
       <section className="fe2-home-feature" aria-label="Cycle at a glance">
         <img src="/art/bloom.webp" alt="" className="fe2-home-art" />
+        <img src="/motion/companion.svg" alt="" aria-hidden="true" className="fe3-home-companion" />
         <div className="fe2-home-feature-copy">
           <span className="fe2-kicker">A LITTLE SPACE FOR YOU</span>
           <h2>{isDiscreet ? "Your cycle, your pace." : hasHistory && stats.nextPeriodDate ? "Find your rhythm." : "Every story begins somewhere."}</h2>

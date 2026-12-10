@@ -11,6 +11,7 @@ interface EmptyStateProps {
 export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
     <div className="liquid-glass-card flex w-full flex-col items-center justify-center space-y-3 rounded-[22px] p-8 text-center sm:p-10">
+      <img className="fe3-empty-companion" src="/motion/companion.svg" alt="" aria-hidden="true" />
       <div className="liquid-glass-pill mb-1 flex size-11 items-center justify-center rounded-[14px] border border-white/80 text-violet-700 shadow-2xs">
         {icon || (
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
