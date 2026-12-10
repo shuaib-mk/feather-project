@@ -1,5 +1,6 @@
 import { getConfig } from "../ai/backend/config";
 import { corsAllowOrigin } from "../ai/backend/protection";
+import { reply } from "./_shared/http";
 export function healthPayload() {
   const c = getConfig();
   const sha = (typeof process !== "undefined" && process.env ? String(process.env.VERCEL_GIT_COMMIT_SHA || "") : "").slice(0, 7);
@@ -15,11 +16,18 @@ export function healthPayloadFor(req: any): any {
   return token && sent && String(sent) === token ? healthPayload() : publicHealthPayload();
 }
 export async function handler(req: any, res?: any) {
+  const method = req?.method || req?.httpMethod || "GET";
+  if (method === "OPTIONS") {
+    const headers: Record<string, string> = { "Access-Control-Allow-Methods": "GET, OPTIONS", "Access-Control-Allow-Headers": "X-Feather-Diagnostics" };
+    const origin = corsAllowOrigin(req); if (origin) headers["Access-Control-Allow-Origin"] = origin;
+    if (!res && req?.httpMethod) return { statusCode: 204, headers, body: "" };
+    if (res?.setHeader) for (const [key, value] of Object.entries(headers)) res.setHeader(key, value);
+    if (typeof res?.status === "function") return res.status(204).end();
+    if (res?.writeHead) { res.writeHead(204, headers); return res.end(); }
+    return { statusCode: 204, headers, body: "" };
+  }
+  if (method !== "GET") return reply(req, res, 405, { error: "Method not allowed" });
   const payload = healthPayloadFor(req);
-  if (res?.setHeader) { const aco = corsAllowOrigin(req); if (aco) res.setHeader("Access-Control-Allow-Origin", aco); res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS"); }
-  if (typeof res?.status === "function") return res.status(200).json(payload);
-  if (!res && req?.httpMethod) return { statusCode: 200, headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) };
-  if (res?.writeHead) { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify(payload)); }
-  return payload;
+  return reply(req, res, 200, payload);
 }
 export default handler;
