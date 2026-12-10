@@ -77,7 +77,7 @@ export const PROVIDER_PRESETS: Record<AiProviderType, ProviderPreset> = {
     baseUrl: "",
     defaultModel: "",
     freeModels: [],
-    note: "Any self-hosted or bridge endpoint supporting /chat/completions with tools.",
+    note: "HTTPS endpoints must be approved by the server operator through ALLOWED_AI_HOSTS and support /chat/completions with tools.",
     keyHelpUrl: "",
   },
 };

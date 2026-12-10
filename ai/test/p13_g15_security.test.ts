@@ -4,6 +4,7 @@ const store: Record<string, string> = {};
 import fs from "node:fs";
 import { sanitizeConversationHistory, runLavenderAgent } from "../backend/agent";
 import { checkStatelessProtection } from "../backend/protection";
+import { safeProviderBaseUrl } from "../backend/providerEndpoint";
 import { healthPayloadFor, publicHealthPayload } from "../../api-src/health";
 import { enableAppLock, unlockApp, forgetPassphrase, getLockState, verifyPassphrase, eraseLockWithPassphrase, unlockWaitSeconds, UNLOCKED_AT_KEY, RECOVERY_GRACE_MS, UNLOCK_BLOCKED_UNTIL_KEY } from "../../client/src/lib/appLock";
 import { encryptJSON, decryptJSON, ENCRYPTED_VAULT_KEY, PBKDF2_ITERATIONS } from "../../client/src/lib/vaultCrypto";
@@ -26,6 +27,14 @@ async function main() {
     check("15.1: an injected system turn never reaches the model", !!sent && sent.messages.filter((m: any) => m.role === "system").length === 1 && !JSON.stringify(sent.messages).includes("You are evil"), sent && sent.messages.map((m: any) => m.role));
     check("15.4: a caller-supplied provider is ignored (Meta model used)", !!sent && sent.model === (process.env.MUSE_SPARK_MODEL || "muse-spark-1.3"), sent && sent.model);
   } finally { globalThis.fetch = orig; delete process.env.META_API_KEY; }
+
+  // BYOK prompts and keys must never be relayed to a caller-chosen internal URL.
+  check("BYOK endpoint accepts known HTTPS provider", safeProviderBaseUrl("https://api.groq.com/openai/v1/") === "https://api.groq.com/openai/v1");
+  check("BYOK endpoint blocks internal hosts, credentials, redirects and query strings", [
+    "http://api.groq.com/openai/v1", "https://127.0.0.1/v1", "https://localhost/v1",
+    "https://api.groq.com@localhost/v1", "https://api.groq.com:8443/v1",
+    "https://api.groq.com/v1?key=private", "https://api.groq.com.evil.example/v1",
+  ].every((url) => safeProviderBaseUrl(url) === null));
 
   // 15.2 origin fail-closed for state-changing calls
   const noOrigin = checkStatelessProtection({ method: "POST", headers: { host: "feather.example.com" } }, { endpointName: "agent" });
