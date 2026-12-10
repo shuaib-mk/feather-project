@@ -573,7 +573,12 @@ const conversationHistory = thread.conversationHistory;
         conversationHistory: requestHistory,
       });
 
-      const fullContext = {
+      const fullContext = selective.intent === "general_chat" ? {
+        // General chat needs no saved cycle or calendar data. Keep the local
+        // parser's rich context above, but never send it with a cloud chat.
+        currentDate: selective.context.currentDate,
+        locale: typeof navigator !== "undefined" ? navigator.language : "en",
+      } : {
         ...selective.context,
         pendingEvents: plannedEventsState,
         openQuestion: thread.openQuestion ?? null,
@@ -581,7 +586,7 @@ const conversationHistory = thread.conversationHistory;
         calendarVisible: allowMatchedCalendar,
         defaultDate: calendarPresetDate,
         landmarkPacks: landmarkPackPrefs,
-        recentEntry,
+        recentEntry: selective.intent === "correction" ? recentEntry : null,
         previousAssistantMessage: agentMessage || null,
         locale: typeof navigator !== "undefined" ? navigator.language : "en",
         matchedEvents: (() => {
