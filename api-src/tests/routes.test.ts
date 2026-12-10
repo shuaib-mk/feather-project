@@ -32,7 +32,7 @@ delete process.env.GROQ_API_KEY;
 globalThis.fetch = async () => new Response("upstream private detail", { status: 503 });
 try {
   const failure = await response(agent, { message: "Explain quantum entanglement briefly", context: { currentDate: "2026-11-04" } });
-  assert.equal(failure.status, 502, "failed model requests must surface as route errors");
+  assert.equal(failure.status, 503, "free-form chat requires a configured server Groq key");
   assert.doesNotMatch(JSON.stringify(failure.data), /upstream private detail/);
 } finally { globalThis.fetch = fetchBefore; delete process.env.META_API_KEY; }
 

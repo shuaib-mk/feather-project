@@ -4,6 +4,7 @@ import { checkMedicalAdviceGuardrail, getGuardrailResponseMessage, checkSevereSy
 import type { VisionDiaryResult } from "../backend/vision";
 import { todayLocal } from "../../client/src/lib/localDate";
 import { loadUserAiSettings } from "../../client/src/lib/aiProvider";
+import { classifyReasoningIntent, isQuestionOrInquiry } from "../backend/intent";
 
 export interface TranscribeResponse {
   text: string;
@@ -209,6 +210,16 @@ function onDeviceFallback(message: string, context: any, reason: string, extra: 
 const AI_KEY_REQUIRED_MESSAGE = "No AI key is configured on the server. Add your own API key in Settings to use optional chat; logging and calendar checks still work on this device.";
 const AI_TIMEOUT_MESSAGE = "The AI is taking too long. Try again — nothing was logged or changed.";
 
+function isFreeFormChat(message: string, context: any, history: any[]): boolean {
+  const intent = classifyReasoningIntent(message, { hasPendingTarget: Boolean(context.pendingEntry || context.pendingEvents?.length) });
+  if (intent !== "general_chat" && intent !== "logging") return false;
+  if (/^(?:please\s+)?(?:log|record|track|save|note|add|schedule|book|plan|put\s+down)\b/i.test(message.trim())) return false;
+  const local = parseLocally(message, context?.currentDate || todayLocal(), { ...context, conversationHistory: history });
+  if (!isQuestionOrInquiry(message) && (local.entry || local.entries?.length || local.plannedEvents?.length)) return false;
+  if (intent === "logging" && (local.entry || local.entries?.length || local.plannedEvents?.length)) return false;
+  return true;
+}
+
 function noKeyOnDeviceResult(message: string, context: any, conversationHistory: any[]): ClientAgentResult {
   const today = context?.currentDate || todayLocal();
   const local = parseLocally(message, today, { ...context, conversationHistory });
@@ -306,7 +317,8 @@ export async function sendAgentMessage(
   message: string, context: any = {}, conversationHistory: any[] = [], onRetry?: (attempt: number, totalAttempts: number) => void,
   attemptTimeoutMs: number = AGENT_TIMEOUT_MS, watchdogMs: number = WATCHDOG_MS,
 ): Promise<ClientAgentResult> {
-  if (message.length <= MAX_PROMPT_CHARS) {
+  const freeForm = isFreeFormChat(message, context, conversationHistory);
+  if (!freeForm && message.length <= MAX_PROMPT_CHARS) {
     const decision = resolveAuthoritativeDecision(message, context, conversationHistory);
     if (decision) return { ...decision, isOfflineFallback: false };
   }
@@ -326,7 +338,7 @@ export async function sendAgentTransport(
     return { message: OVER_LIMIT_MESSAGE, entry: null, entries: [], plannedEvents: [], needsClarification: true, clarificationQuestion: OVER_LIMIT_MESSAGE, activityTrail: [{ step: "Input limit", detail: OVER_LIMIT_MESSAGE, status: "clarify" }], toolCalls: [], mode: "offline", modeReason: "Offline parser — input over 1,000 characters", isOfflineFallback: false, canRetryLive: false } as ClientAgentResult;
   }
   const hasUserKey = Boolean(context?.customApiKey || (typeof window !== "undefined" && loadUserAiSettings()?.apiKey));
-  if (!hasUserKey) {
+  if (!hasUserKey && !isFreeFormChat(message, context, conversationHistory)) {
     const local = noKeyOnDeviceResult(message, context, conversationHistory);
     if (local.entry || local.entries?.length || local.plannedEvents?.length || local.planOverlaps?.length ||
         local.kind === "own_data_answer" || local.responseType === "refusal" || local.careSignpost) return local;
@@ -368,7 +380,7 @@ async function sendAgentMessageInner(
 
   // Pure medical advice check: answer immediately with fixed safety refusal (no network latency or timeout wait)
   const medCheck = checkMedicalAdviceGuardrail(message);
-  if (medCheck.isRefusal && !hasClearLogStatement(message)) {
+  if (medCheck.isRefusal && !hasClearLogStatement(message) && !isFreeFormChat(message, context, conversationHistory)) {
     const sev = checkSevereSymptomEscalation(message);
     return {
       message: getGuardrailResponseMessage(message),
@@ -430,7 +442,11 @@ async function sendAgentMessageInner(
 
     if (res.status === 503 && !customContext.customApiKey && !context?.customApiKey) {
       const errorData = await res.json().catch(() => ({}));
-      if (errorData.code === "AI_NOT_CONFIGURED") return noKeyOnDeviceResult(message, context, conversationHistory);
+      if (errorData.code === "AI_NOT_CONFIGURED") return {
+        message: AI_KEY_REQUIRED_MESSAGE, entry: null, entries: [], plannedEvents: [], needsClarification: false,
+        activityTrail: [], toolCalls: [], mode: "offline", modeReason: "No API key configured on server",
+        usedLiveModel: false, isOfflineFallback: false, canRetryLive: false,
+      } as ClientAgentResult;
     }
 
     // Rate Limit / Credit Cap Handler (Friendly UI Notification)
@@ -479,6 +495,13 @@ async function sendAgentMessageInner(
   }
 
   // Pure on-device deterministic rules fallback
+  if (isFreeFormChat(message, context, conversationHistory)) {
+    return {
+      message: `${failReason} Please try again.`, entry: null, entries: [], plannedEvents: [], needsClarification: false,
+      activityTrail: [], toolCalls: [], mode: "offline", modeReason: "AI server unavailable",
+      usedLiveModel: false, isOfflineFallback: true, fallbackReason: failReason, canRetryLive: true,
+    } as ClientAgentResult;
+  }
   const noKey = !(context?.customApiKey || userAi?.apiKey);
   if (noKey) {
     const local = noKeyOnDeviceResult(message, context, conversationHistory);

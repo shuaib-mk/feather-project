@@ -23,8 +23,9 @@ export function describeAiExecution(state: AiExecutionState | null | undefined, 
   if (state?.isOfflineFallback || state?.canRetryLive || /timed out|couldn't be reached|API error/i.test(state?.modeReason || "")) {
     return { label: "Offline answers — live AI unavailable", replySuffix: "On-device fallback — the live AI could not be reached." };
   }
-  if (!hasUserKey || /no API key configured/i.test(state?.modeReason || "")) {
-    return { label: "Offline answers — no API key set", replySuffix: "On-device answer — no API key is set." };
+  if (!state) return { label: "Chat ready — server checked on send", replySuffix: null };
+  if (/no API key configured/i.test(state.modeReason || "")) {
+    return { label: "AI server key unavailable", replySuffix: null };
   }
-  return { label: state ? "On-device answer — live AI not used" : (providerModel ? `Key ready: ${providerModel}` : "AI key not set"), replySuffix: null };
+  return { label: "On-device answer — live AI not used", replySuffix: null };
 }
