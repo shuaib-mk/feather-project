@@ -4902,7 +4902,7 @@ The user opened voice from the calendar on ${context.defaultDate}. If they do no
       usedPersonalAnchor: usedPersonalAnchorLive
     }, userPrompt, today), userPrompt);
   } catch (err) {
-    console.error("[Lavender Agent] Error in runLavenderAgent:", err);
+    console.error("[Lavender Agent] Error in runLavenderAgent");
     return { ...fallbackResult, mode: "offline", modeReason: `Offline parser \u2014 Meta model not used (${err?.message || "Meta API request failed"})` };
   }
 }

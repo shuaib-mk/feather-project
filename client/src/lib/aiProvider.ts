@@ -165,6 +165,7 @@ export async function fetchAvailableModels(settings: UserAiSettings): Promise<{ 
   try {
     const res = await fetch(endpoint, {
       method: "GET",
+      redirect: "error",
       headers: {
         Authorization: `Bearer ${settings.apiKey.trim()}`,
         ...(settings.provider === "openrouter" ? { "HTTP-Referer": "https://feather.app", "X-Title": "Feather" } : {}),
@@ -174,8 +175,7 @@ export async function fetchAvailableModels(settings: UserAiSettings): Promise<{ 
     clearTimeout(timer);
 
     if (!res.ok) {
-      const errText = await res.text().catch(() => "");
-      return { success: false, models: [], error: `HTTP ${res.status}: ${errText.slice(0, 80)}` };
+      return { success: false, models: [], error: `Provider returned HTTP ${res.status}. Check the key and endpoint.` };
     }
     const data = await res.json();
     if (data && Array.isArray(data.data)) {
@@ -224,6 +224,7 @@ export async function testAiConnection(settings: UserAiSettings): Promise<{ succ
   try {
     const res = await fetch(endpoint, {
       method: "POST",
+      redirect: "error",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${settings.apiKey.trim()}`,
