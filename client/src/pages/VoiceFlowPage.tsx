@@ -4,7 +4,6 @@ import { loadEvents, fuzzyMatchEvents, upsertEvent, deleteEvent } from "../lib/e
 import { useCycle } from "../context/CycleContext";
 import { useVoiceThread } from "../context/VoiceThreadContext";
 import { PageHeader } from "../components/PageHeader";
-import { PipAnimation } from "../components/PipAnimation";
 import { AgentMessageCard } from "../components/AgentMessageCard";
 import { UserBubble, FeatherTurn, FeatherBubble, SystemBubble } from "../components/ConversationThread";
 import { appendTurn, makeTurnId, resolveShownMessage, shouldArchiveTurn, nextPendingSlip } from "../lib/conversation";
@@ -991,7 +990,7 @@ const conversationHistory = thread.conversationHistory;
       }}
       className="fe2-voice-layout flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
-      <aside className="fe2-voice-aside" aria-label="Voice studio guide"><PipAnimation mood={savedSuccessMessage ? "celebration" : isProcessing ? "thinking" : "listening"} className="fe4-voice-companion" /><img className="fe3-voice-symbol" src="/motion/voice.svg" alt="" aria-hidden="true" /><div className="fe2-voice-aside-copy"><span className="fe2-kicker">THE VOICE STUDIO</span><h2>Say it your way.</h2><p>Speak or type, then review before saving. Free-form chat uses cloud AI; logging and calendar checks stay on this device.</p><ol><li><span>01</span> Speak or type</li><li><span>02</span> Review the details</li><li><span>03</span> Save your entry</li></ol></div></aside>
+      <aside className="fe2-voice-aside" aria-label="Voice studio guide"><img className="fe3-voice-symbol" src="/motion/voice.svg" alt="" aria-hidden="true" /><div className="fe2-voice-aside-copy"><span className="fe2-kicker">THE VOICE STUDIO</span><h2>Say it your way.</h2><p>Speak or type, then review before saving. Free-form chat uses cloud AI; logging and calendar checks stay on this device.</p><ol><li><span>01</span> Speak or type</li><li><span>02</span> Review the details</li><li><span>03</span> Save your entry</li></ol></div></aside>
       <div className="fe2-voice-content">
       <div className="mb-3 shrink-0">
         <PageHeader
@@ -1124,7 +1123,7 @@ const conversationHistory = thread.conversationHistory;
                   Hi! How can Feather help today?
                 </h3>
                 <p className="font-sans text-xs sm:text-sm text-stone-600 leading-relaxed px-2">
-                  I'm your voice &amp; text companion. Tap the microphone on the prompt bar to speak, or type naturally to log periods, symptoms, or check calendar plans.
+                  Use voice or text to add an entry. Tap the microphone on the prompt bar to speak, or type naturally to log periods, symptoms, or check calendar plans.
                 </p>
               </div>
 

@@ -182,14 +182,14 @@ export function AppLayout({ children }: AppLayoutProps) {
           {!isVoicePage && (
             <footer className="pt-8 pb-4 text-center border-t border-stone-200/40 text-[11px] text-stone-600 font-sans space-y-1">
               <p className="flex items-center justify-center gap-2 flex-wrap">
-                <span>Feather · voice-first cycle companion</span>
+                <span>Feather · personal cycle journal</span>
                 <span>·</span>
                 <Link to="/vault" className="underline hover:text-stone-900">Local Vault</Link>
                 <span>·</span>
                 <Link to="/settings" className="underline hover:text-stone-900">Settings</Link>
               </p>
               <p className="text-[10px] text-stone-500 font-sans">
-                Feather AI Assistant · Private BYOK AI companion with on-device data vault
+                Feather AI Assistant · Private BYOK AI with an on-device data vault
               </p>
             </footer>
           )}
