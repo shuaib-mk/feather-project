@@ -6,6 +6,7 @@
 // 5. Tool Call Inspection & Observability
 
 import { getConfig } from "./config";
+import { safeProviderBaseUrl } from "./providerEndpoint";
 import { parseEventTime, displayEventTime } from "./eventTime";
 import { referencedEvents, recentEventReferences } from './eventReference';
 import { wellbeingAnswer } from "./wellbeing";
@@ -1234,7 +1235,9 @@ export async function runModelAgent(
   if (context.customApiKey && typeof context.customApiKey === "string" && context.customApiKey.trim()) {
     apiKeySource = "user";
     apiKey = context.customApiKey.trim();
-    baseUrl = (context.customBaseUrl || "https://api.groq.com/openai/v1").replace(/\/+$/, "");
+    const safeBaseUrl = safeProviderBaseUrl(context.customBaseUrl || "https://api.groq.com/openai/v1");
+    if (!safeBaseUrl) return { ...fallbackResult, mode: "offline", modeReason: "Offline parser — AI endpoint is not allowed" };
+    baseUrl = safeBaseUrl;
     const rawModel = context.customModel ? context.customModel.trim().replace(/[\u2010\u2011\u2012\u2013\u2014\u2015\u2212\uFE58\uFE63\uFF0D]/g, "-").replace(/\s+/g, "") : "";
     model = rawModel || "llama-3.3-70b-versatile";
   }
@@ -1335,6 +1338,7 @@ export async function runModelAgent(
         const passTools = hasAction && !isConvo;
         res = await fetch(`${baseUrl}/chat/completions`, {
           method: "POST",
+          redirect: "error",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${apiKey}`,
@@ -1363,9 +1367,9 @@ export async function runModelAgent(
       });
 
       if (!res.ok) {
-        const errorText = await res.text().catch(() => "");
+        await res.text().catch(() => "");
         clearTimeout(callTimer);
-        console.error(`[Muse Spark] API call failed ${res.status}:`, errorText);
+        console.error(`[Muse Spark] API call failed ${res.status}`);
         return { ...fallbackResult, mode: "offline", modeReason: `Offline parser — Meta model not used (Meta API error ${res.status})` };
       }
 
@@ -1725,6 +1729,7 @@ export async function runModelAgent(
       try {
         const cres = await fetch(`${baseUrl}/chat/completions`, {
           method: "POST",
+          redirect: "error",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
           signal: cc.signal,
           body: JSON.stringify({

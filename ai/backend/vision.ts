@@ -70,6 +70,7 @@ If month or year is visible, use it; otherwise assume the current year. Do not p
   try {
     const res = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
+      redirect: "error",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
@@ -78,7 +79,7 @@ If month or year is visible, use it; otherwise assume the current year. Do not p
     });
 
     if (!res.ok) {
-      throw new Error(`Vision API error: ${res.status} ${await res.text()}`);
+      throw new Error(`Vision API error: ${res.status}`);
     }
 
     const data = await res.json();

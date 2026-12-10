@@ -94,7 +94,7 @@ export function PrivacySettings() {
     <div className="liquid-glass-card rounded-[24px] p-6 space-y-4 shadow-sm" id="privacy">
       <h3 className="font-serif text-lg font-semibold text-stone-900">Privacy — App Lock & backups</h3>
       <p className="text-xs text-stone-600 leading-relaxed">
-        Cycle data is stored on this device. It is <strong>not encrypted unless App Lock is on</strong>. What leaves this device: audio is sent for transcription, and text is sent to the assistant agent. Cycle dates are not sent unless you ask about them in text.
+        Cycle data is stored on this device. It is <strong>not encrypted unless App Lock is on</strong>. Cloud transcription uploads audio; browser speech recognition follows your browser's privacy rules. When you use optional AI chat, your message, recent conversation and a relevant slice of saved cycle or calendar data may be sent to Feather's server and your selected AI provider. Keyless text logging and calendar checks run on this device.
       </p>
       <p className="text-xs text-stone-600 leading-relaxed">
         While unlocked, the vault is held decrypted on this device for the session and is re-encrypted when you lock, hide or close the tab (an abrupt close may skip this).

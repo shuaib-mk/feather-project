@@ -4,6 +4,7 @@ const store: Record<string, string> = {};
 import fs from "node:fs";
 import { sanitizeConversationHistory, runLavenderAgent } from "../backend/agent";
 import { checkStatelessProtection } from "../backend/protection";
+import { safeProviderBaseUrl } from "../backend/providerEndpoint";
 import { healthPayloadFor, publicHealthPayload } from "../../api-src/health";
 import { enableAppLock, unlockApp, forgetPassphrase, getLockState, verifyPassphrase, eraseLockWithPassphrase, unlockWaitSeconds, UNLOCKED_AT_KEY, RECOVERY_GRACE_MS, UNLOCK_BLOCKED_UNTIL_KEY } from "../../client/src/lib/appLock";
 import { encryptJSON, decryptJSON, ENCRYPTED_VAULT_KEY, PBKDF2_ITERATIONS } from "../../client/src/lib/vaultCrypto";
@@ -27,6 +28,14 @@ async function main() {
     check("15.4: a caller-supplied provider is ignored (Meta model used)", !!sent && sent.model === (process.env.MUSE_SPARK_MODEL || "muse-spark-1.3"), sent && sent.model);
   } finally { globalThis.fetch = orig; delete process.env.META_API_KEY; }
 
+  // BYOK prompts and keys must never be relayed to a caller-chosen internal URL.
+  check("BYOK endpoint accepts known HTTPS provider", safeProviderBaseUrl("https://api.groq.com/openai/v1/") === "https://api.groq.com/openai/v1");
+  check("BYOK endpoint blocks internal hosts, credentials, redirects and query strings", [
+    "http://api.groq.com/openai/v1", "https://127.0.0.1/v1", "https://localhost/v1",
+    "https://api.groq.com@localhost/v1", "https://api.groq.com:8443/v1",
+    "https://api.groq.com/v1?key=private", "https://api.groq.com.evil.example/v1",
+  ].every((url) => safeProviderBaseUrl(url) === null));
+
   // 15.2 origin fail-closed for state-changing calls
   const noOrigin = checkStatelessProtection({ method: "POST", headers: { host: "feather.example.com" } }, { endpointName: "agent" });
   check("15.2: POST without Origin/Referer is refused", !noOrigin.allowed && noOrigin.statusCode === 403, noOrigin);
@@ -43,7 +52,12 @@ async function main() {
 
   // 15.5 App Lock
   store["feather_cycle_vault_v1"] = JSON.stringify({ periods: [{ id: 1, startDate: "2026-10-01" }], logs: [] });
+  store["feather_persistent_chat_v1"] = JSON.stringify({ messages: [{ content: "private conversation" }] });
+  store["feather_custom_symptoms_v1"] = JSON.stringify(["private symptom"]);
+  store["feather_voice_pending_v1"] = JSON.stringify({ notes: "private draft" });
+  store["feather_custom_api_key"] = "test-user-key";
   await enableAppLock("correct-horse-12");
+  check("15.5: App Lock removes chat, symptoms, drafts and the AI key from plaintext storage", !store["feather_persistent_chat_v1"] && !store["feather_custom_symptoms_v1"] && !store["feather_voice_pending_v1"] && !store["feather_custom_api_key"] && !!store[ENCRYPTED_VAULT_KEY]);
   forgetPassphrase();
   const errs: string[] = [];
   for (const p of ["w1", "w2", "w3"]) { try { await unlockApp(p); } catch (e: any) { errs.push(e.message); } }
@@ -58,6 +72,7 @@ async function main() {
   store[UNLOCK_BLOCKED_UNTIL_KEY] = "0";
   check("15.5b: verifyPassphrase checks without changing anything", (await verifyPassphrase("correct-horse-12")) === true && !!store[ENCRYPTED_VAULT_KEY]);
   await unlockApp("correct-horse-12");
+  check("15.5: unlock restores chat, symptoms, drafts and the AI key", /private conversation/.test(store["feather_persistent_chat_v1"] || "") && /private symptom/.test(store["feather_custom_symptoms_v1"] || "") && /private draft/.test(store["feather_voice_pending_v1"] || "") && store["feather_custom_api_key"] === "test-user-key");
   forgetPassphrase();
   check("15.5c: right after unlock, a reload opens the app (grace window)", getLockState() === "open");
   store[UNLOCKED_AT_KEY] = String(Date.now() - RECOVERY_GRACE_MS - 1000);

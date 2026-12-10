@@ -20,4 +20,4 @@ for (const item of objects) {
   } catch {}
 }
 console.log(JSON.stringify({ treeHits, historyHits, reachableObjects: objects.length }));
-if (treeHits) process.exitCode = 1;
+if (treeHits || historyHits) process.exitCode = 1;

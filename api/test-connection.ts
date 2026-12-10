@@ -165,8 +165,8 @@ function checkStatelessProtection(req, options) {
   return { allowed: true, clientIp };
 }
 
-// api-src/test-connection.ts
-var ALLOWED_HOSTS = /* @__PURE__ */ new Set([
+// ai/backend/providerEndpoint.ts
+var PROVIDER_HOSTS = /* @__PURE__ */ new Set([
   "api.groq.com",
   "generativelanguage.googleapis.com",
   "openrouter.ai",
@@ -175,6 +175,19 @@ var ALLOWED_HOSTS = /* @__PURE__ */ new Set([
   "api.meta.ai",
   "bridge.baseten.co"
 ]);
+function safeProviderBaseUrl(raw) {
+  if (typeof raw !== "string") return null;
+  try {
+    const url = new URL(raw);
+    const extraHosts = (process.env.ALLOWED_AI_HOSTS || "").split(",").map((host) => host.trim().toLowerCase());
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash || !(PROVIDER_HOSTS.has(url.hostname.toLowerCase()) || extraHosts.includes(url.hostname.toLowerCase()))) return null;
+    return url.href.replace(/\/+$/, "");
+  } catch {
+    return null;
+  }
+}
+
+// api-src/test-connection.ts
 function write(res, req, status, body) {
   const headers = { "Content-Type": "application/json" };
   const origin = corsAllowOrigin(req);
@@ -219,10 +232,9 @@ async function handler(req, res) {
     const body = await readBody(req);
     const apiKey = String(body.apiKey || "").trim();
     const model = String(body.model || "").trim();
-    const rawBaseUrl = String(body.baseUrl || "").trim().replace(/\/+$/, "");
+    const rawBaseUrl = safeProviderBaseUrl(body.baseUrl);
     if (!apiKey || !model || !rawBaseUrl) return write(res, req, 400, { success: false, message: "API key, model, and endpoint are required." });
-    const endpointUrl = new URL(rawBaseUrl);
-    if (endpointUrl.protocol !== "https:" || endpointUrl.username || endpointUrl.password || !ALLOWED_HOSTS.has(endpointUrl.hostname.toLowerCase())) {
+    if (!rawBaseUrl) {
       return write(res, req, 400, { success: false, message: "Connection tests are supported for Feather's listed HTTPS providers." });
     }
     const controller = new AbortController();
@@ -231,6 +243,7 @@ async function handler(req, res) {
     try {
       upstream = await fetch(rawBaseUrl + "/chat/completions", {
         method: "POST",
+        redirect: "error",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey, ...body.provider === "openrouter" ? { "HTTP-Referer": "https://feather.app", "X-Title": "Feather" } : {} },
         signal: controller.signal,
         body: JSON.stringify({
@@ -246,15 +259,7 @@ async function handler(req, res) {
       clearTimeout(timeout);
     }
     if (!upstream.ok) {
-      const raw = await upstream.text().catch(() => "");
-      let detail = "";
-      try {
-        const json = JSON.parse(raw);
-        detail = json?.error?.message || String(json?.error || "");
-      } catch {
-        detail = raw.slice(0, 160);
-      }
-      return write(res, req, 200, { success: false, message: "API returned error " + upstream.status + ": " + (detail || upstream.statusText) });
+      return write(res, req, 200, { success: false, message: "API returned status " + upstream.status + ". Check the key, model, and provider settings." });
     }
     const data = await upstream.json().catch(() => null);
     const calls = data?.choices?.[0]?.message?.tool_calls;
