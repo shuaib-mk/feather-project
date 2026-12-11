@@ -87,9 +87,9 @@ export function DashboardPage() {
 
       <section className="fe2-home-feature" aria-label="Cycle at a glance">
         <div className="fe2-home-feature-copy">
-          <span className="fe2-kicker">A LITTLE SPACE FOR YOU</span>
-          <h2>{isDiscreet ? "Your cycle, your pace." : hasHistory && stats.nextPeriodDate ? "Find your rhythm." : "Every story begins somewhere."}</h2>
-          <p>{hasHistory ? "Your recorded days and estimated window, together in one quiet place. Estimates may shift as your story grows." : "Start with what you remember. Speak it, type it, and review every detail before it becomes part of your story."}</p>
+          <span className="fe2-kicker">YOUR SPACE, AT A GLANCE</span>
+          <h2>{isDiscreet ? "Your cycle, your pace." : hasHistory && stats.nextPeriodDate ? "A clearer view of your cycle." : "Start where you are."}</h2>
+          <p>{hasHistory ? "Your logged days and next estimate, together. Estimates update as you add more history." : "Log what you remember. Review it before saving."}</p>
           <div className="fe2-home-actions"><Link to="/voice" className="fe2-primary-action"><img src="/icons/voice.svg" alt="" /> Add an entry</Link><Link to="/calendar" className="fe2-text-action">Explore calendar <span aria-hidden="true">↗</span></Link></div>
         </div>
         <div className="fe2-home-date" aria-label={isDiscreet ? "Cycle estimate hidden" : stats.nextPeriodDate ? `Estimated date ${prettyDate(stats.nextPeriodDate)}` : "Waiting for cycle history"}>
@@ -101,7 +101,7 @@ export function DashboardPage() {
 
       {!hasHistory ? (
         <EmptyState
-          title="No cycle entries in your vault yet"
+          title="Nothing logged yet"
           description="Log your first period by voice or text. Your entries are stored on this device."
           action={
             <div className="flex items-center gap-2.5 flex-wrap justify-center">
@@ -111,7 +111,7 @@ export function DashboardPage() {
               >
                 Log your first period
               </Link>
-              <p className="basis-full text-center text-[11px] text-stone-500">Tell me your last few periods, for example: my periods started October 2nd and September 9th.</p>
+              <p className="basis-full text-center text-[11px] text-stone-500">For example: “My period started October 2.”</p>
             </div>
           }
         />
