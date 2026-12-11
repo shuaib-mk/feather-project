@@ -10,5 +10,6 @@ export function PageHeader({ title, subtitle, badge, actions }: PageHeaderProps)
       {subtitle && <p>{subtitle}</p>}
       {actions && <div className="fe2-header-actions">{actions}</div>}
     </div>
+    <span className="fe5-header-mark" aria-hidden="true"><i /><i /><i /><i /><b /></span>
   </header>;
 }
