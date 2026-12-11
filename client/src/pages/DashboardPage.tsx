@@ -4,7 +4,6 @@ import { useCycle } from "../context/CycleContext";
 import { NextThirtyDaysStrip } from "./CalendarPage";
 import { PlanAroundIt } from "../components/PlanAroundIt";
 import { PageHeader } from "../components/PageHeader";
-import { PipAnimation } from "../components/PipAnimation";
 import { EmptyState } from "../components/EmptyState";
 import { diffDays, prettyDate, todayStr, effectivePeriodEndDate, type Period, type DayLog } from "../cycleStorage";
 import { getDayGreeting } from "../lib/localDate";
@@ -87,8 +86,6 @@ export function DashboardPage() {
       )}
 
       <section className="fe2-home-feature" aria-label="Cycle at a glance">
-        <img src="/art/bloom.webp" alt="" className="fe2-home-art" />
-        <PipAnimation mood={hasHistory ? "proud" : "welcome"} className="fe3-home-companion" />
         <div className="fe2-home-feature-copy">
           <span className="fe2-kicker">A LITTLE SPACE FOR YOU</span>
           <h2>{isDiscreet ? "Your cycle, your pace." : hasHistory && stats.nextPeriodDate ? "Find your rhythm." : "Every story begins somewhere."}</h2>

@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCycle } from "../context/CycleContext";
 import { PageHeader } from "../components/PageHeader";
-import { PipAnimation } from "../components/PipAnimation";
 import { analyzeDiaryPhoto } from "../../../ai/frontend/aiClient";
 import type { ExtractedPeriod } from "../../../ai/backend/vision";
 import { todayLocal } from "../lib/localDate";
@@ -125,7 +124,6 @@ export function DiaryScannerPage() {
 
       {successCount != null && (
         <div className="rounded-[20px] liquid-glass-card border border-emerald-200/80 bg-emerald-50/40 p-4 text-xs text-emerald-950 font-sans flex items-center justify-between shadow-xs animate-in fade-in">
-          <PipAnimation mood="success" className="fe4-state-pip" />
           <div className="flex items-center gap-2">
             <span className="size-2 rounded-full bg-emerald-500" />
             <span className="font-semibold">Successfully imported {successCount} cycle periods to your vault!</span>
@@ -199,7 +197,6 @@ export function DiaryScannerPage() {
                 disabled={isAnalyzing}
                 className="liquid-glass-button rounded-full px-5 py-2 font-sans text-xs font-semibold cursor-pointer disabled:opacity-50 shadow-sm"
               >
-                {isAnalyzing && <PipAnimation mood="loading" className="fe4-button-pip" />}
                 {isAnalyzing ? "Scanning image..." : "Analyze with Muse Vision"}
               </button>
             </div>
@@ -208,7 +205,6 @@ export function DiaryScannerPage() {
 
         {error && (
           <div className="p-3.5 rounded-[18px] liquid-glass-card border border-rose-200/80 bg-rose-50/40 text-rose-900 text-xs text-left font-sans shadow-xs">
-            <PipAnimation mood="error" className="fe4-state-pip" />
             {error}
           </div>
         )}
